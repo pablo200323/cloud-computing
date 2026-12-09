@@ -1,0 +1,23 @@
+# Python: copias compiladas y paquetes generados
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Entorno virtual
+.venv/
+venv/
+
+# Secretos y configuración local
+.env
+
+# Tests y cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+.DS_Store
