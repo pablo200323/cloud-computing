@@ -59,6 +59,16 @@ Persona que gestiona los organizadores y los parámetros del sistema.
 
 El sistema, además, caduca retenciones y ofertas, admite lotes de la cola y envía avisos de forma automática. Los flujos de cada caso de uso, las reglas de negocio y los supuestos están en [docs/casos-de-uso.md](docs/casos-de-uso.md).
 
+## 2. Justificación según NIST SP 800-145
+
+La aplicación aprovecha las cinco características esenciales del *cloud computing* definidas por el NIST [1] de la siguiente forma:
+
+- **Autoservicio bajo demanda:** toda la infraestructura (servicios, bases de datos, red) se define como código y se crea, modifica o destruye de forma automática desde el flujo de despliegue, sin intervención del proveedor. Antes de abrir unas inscripciones con mucha demanda se pueden obtener más recursos en el momento.
+- **Acceso amplio a la red:** los usuarios acceden desde cualquier dispositivo con conexión (móvil u ordenador) a través de una API REST sobre HTTPS. Todas las peticiones entran por un único punto de acceso, que las dirige al servicio correspondiente.
+- **Asignación común de recursos:** los servicios se ejecutan en contenedores sobre recursos compartidos del proveedor, que se asignan según lo que necesite cada uno en cada momento. Además, la plataforma es genérica: muchas organizaciones y actividades comparten los mismos servicios y bases de datos.
+- **Rápida elasticidad:** cada servicio escala de forma automática e independiente según su carga. Por ejemplo, al abrir unas inscripciones se añaden réplicas del servicio de reservas, que es el que recibe el pico, sin replicar el resto, y al terminar se liberan. La entrada por turnos y la cola de mensajes reparten la carga para que el escalado tenga tiempo de reaccionar.
+- **Servicio medido:** cada servicio expone métricas y registros de uso, que permiten saber qué recursos consume y decidir cuándo escalar. Como los recursos se liberan cuando no hacen falta, solo se paga por lo que se usa durante los picos, y no por una capacidad fija todo el año.
+
 ## Flujo de trabajo
 
 ### Estrategia de ramas
@@ -81,6 +91,9 @@ Se sigue la convención Conventional Commits: `tipo: descripción`.
 | `refactor` | Reorganización sin cambio de comportamiento | `refactor: separa la lógica de la cola en un módulo` |
 | `test` | Pruebas | `test: cubre la expiración de reservas` |
 | `chore` | Mantenimiento | `chore: actualiza dependencias` |
+
+## Referencias
+1. P. Mell y T. Grance, *The NIST Definition of Cloud Computing*, NIST Special Publication 800-145, National Institute of Standards and Technology, septiembre de 2011. https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-145.pdf
 
 ## Licencia
 [MIT](LICENSE)
