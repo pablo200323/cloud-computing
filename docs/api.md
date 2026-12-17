@@ -1,0 +1,97 @@
+# Especificación de la API REST
+
+## Conceptos
+- **API REST**: una forma de exponer un servicio por HTTP en la que cada cosa es un **recurso** con su URL (`/actividades/42`) y se manipula con los **verbos HTTP**.
+- **Verbos**: `GET` lee sin modificar nada, `POST` crea o lanza una acción, `PATCH` modifica una parte, `PUT` sustituye entero y `DELETE` elimina o cancela.
+- **Payload**: el cuerpo JSON que se envía o se recibe.
+- **Código de estado**: un número que resume el resultado. `200` OK, `201` creado, `202` aceptado (se procesa después), `204` sin contenido, `403` sin permiso, `404` no existe, `409` conflicto con el estado actual, `410` ya no existe (caducado) y `422` datos mal formados (es el que devuelve FastAPI al validar).
+- **Parámetro de ruta / de consulta**: `/actividades/{id}` frente a `/actividades?categoria=deporte`.
+- **OpenAPI**: un estándar para describir una API en un fichero. FastAPI lo genera automáticamente y ofrece una página de pruebas en `/docs`.
+
+## Convenciones
+- Prefijo de versión `/api/v1`, para poder publicar una `v2` sin romper a quien use la `v1`.
+- **Identidad simulada (S-3)**: la cabecera `X-Usuario-Id: <uuid>` indica quién hace la petición. Cada servicio comprueba el rol cuando hace falta.
+- Formato de error común:
+  ```json
+  { "error": { "codigo": "SIN_PLAZAS", "mensaje": "No quedan plazas libres en esta actividad" } }
+  ```
+- Fechas en ISO 8601 con zona horaria, por ejemplo `2027-02-10T18:00:00+01:00`.
+- Todos los servicios exponen `GET /health`, que comprueba la conexión con sus dependencias (PostgreSQL, Redis y RabbitMQ, según el servicio) (el hito 5 exige un endpoint `/health` o `/healthz` que valide la conectividad con la base de datos o los servicios dependientes).
+- El usuario que hace la petición nunca aparece en las rutas ni en los cuerpos: se toma de `X-Usuario-Id`. El `{id}` de cada ruta es siempre el del recurso (actividad, inscripción u oferta).
+
+## Servicio de catálogo
+
+| Verbo | Ruta | Quién | Qué hace | CU | Respuestas |
+|---|---|---|---|---|---|
+| GET | `/actividades` | todos | Lista las actividades publicadas (filtros `categoria`, `desde`, `hasta`) | CU-01 | 200 |
+| GET | `/actividades/{id}` | todos | Detalle de una actividad | CU-01 | 200, 404 |
+| POST | `/actividades` | organizador | Crea una actividad en estado `BORRADOR` | CU-09 | 201, 403, 422 |
+| PATCH | `/actividades/{id}` | su organizador | Modifica datos o aforo | CU-10 | 200, 403, 409 (aforo menor que los inscritos, S-5) |
+| POST | `/actividades/{id}/publicar` | su organizador | Pasa de `BORRADOR` a `PUBLICADA` | CU-09 | 200, 409 |
+| POST | `/actividades/{id}/cancelar` | su organizador | Cancela y avisa a inscritos y a la lista de espera | CU-10 | 200, 409 |
+| POST | `/usuarios` | todos | Alta de usuario simulada (S-3) | — | 201, 409 (email repetido) |
+| GET | `/usuarios` | admin | Lista usuarios y roles | CU-12 | 200, 403 |
+| PATCH | `/usuarios/{id}/rol` | admin | Cambia el rol | CU-12 | 200, 403, 404 |
+
+`publicar` y `cancelar` son **acciones** y no simples cambios de un campo, porque desencadenan efectos (avisos, ofertas…). Por eso se modelan como `POST` sobre una subruta.
+
+**Ejemplo: `POST /api/v1/actividades`**
+```json
+{
+  "titulo": "Taller de escalada",
+  "descripcion": "Iniciación en rocódromo. Material incluido.",
+  "categoria": "deporte",
+  "lugar": "Pabellón deportivo",
+  "inicio": "2027-02-10T18:00:00+01:00",
+  "fin": "2027-02-10T20:00:00+01:00",
+  "aforo": 30,
+  "apertura_inscripcion": "2027-02-01T10:00:00+01:00",
+  "cierre_inscripcion": "2027-02-09T23:59:00+01:00"
+}
+```
+→ `201` con el mismo objeto más `id`, `estado: "BORRADOR"` y `organizador_id`.
+
+## Servicio de reservas y cola
+
+| Verbo | Ruta | Quién | Qué hace | CU | Respuestas |
+|---|---|---|---|---|---|
+| GET | `/actividades/{id}/disponibilidad` | todos | Plazas libres y si la cola está activa | CU-01 | 200, 404 |
+| POST | `/actividades/{id}/cola` | participante | Entra en la cola (si ya estaba, conserva su posición) | CU-02 | 202, 409 (cola no activa) |
+| GET | `/actividades/{id}/cola` | participante | Información de la cola para quien llama (`X-Usuario-Id`): su posición y, si lo tiene, su turno y cuándo vence | CU-02 | 200, 404 (no está en la cola) |
+| POST | `/actividades/{id}/retenciones` | participante | Retiene una plaza durante 10 min | CU-03 | 201, 403 (cola activa y sin turno), 409 `SIN_PLAZAS` o `YA_TIENE_PLAZA` |
+| POST | `/actividades/{id}/inscripciones` | participante | Confirma su retención | CU-04 | 201, 410 `RETENCION_CADUCADA` |
+| DELETE | `/inscripciones/{id}` | su participante | Cancela (la fila se queda como `CANCELADA`) y lanza una oferta al primero de la lista | CU-07 | 204, 403, 409 (actividad empezada, S-5) |
+| POST | `/actividades/{id}/lista-espera` | participante | Se apunta a la lista de espera | CU-05 | 201, 409 (ya inscrito o ya en la lista) |
+| POST | `/lista-espera/{id}/aceptar` | su participante | Acepta la oferta y queda inscrito | CU-06 | 201, 410 `OFERTA_CADUCADA` |
+| POST | `/lista-espera/{id}/rechazar` | su participante | Rechaza la oferta, que pasa al siguiente | CU-06 | 204, 410 |
+| GET | `/inscripciones` | participante | Inscripciones, entradas en listas de espera y ofertas pendientes del usuario que hace la petición | CU-08 | 200 |
+| GET | `/actividades/{id}/inscripciones` | su organizador | Lista de inscritos | CU-11 | 200, 403 |
+| GET | `/actividades/{id}/lista-espera` | su organizador | Lista de espera en orden | CU-11 | 200, 403 |
+| GET / PUT | `/configuracion` | admin | Lee o cambia los parámetros | CU-13 | 200, 403, 422 |
+
+**Ejemplo: `POST /api/v1/actividades/{id}/retenciones`** (sin cuerpo)
+```json
+{ "actividad_id": "…", "expira_en": "2027-02-01T10:10:00+01:00", "plazas_restantes": 7 }
+```
+
+**Ejemplo: `POST /api/v1/actividades/{id}/inscripciones`** (sin cuerpo; confirma la retención de quien llama)
+```json
+{ "id": "…", "actividad_id": "…", "estado": "CONFIRMADA", "origen": "DIRECTA", "confirmada_en": "2027-02-01T10:05:31+01:00" }
+```
+
+**Ejemplo de respuesta de `GET /api/v1/actividades/{id}/cola`**
+```json
+{ "posicion": 143, "tiene_turno": false, "turno_expira_en": null }
+```
+
+## Servicio de notificaciones
+No atiende peticiones de usuarios, salvo una consulta para ver los avisos simulados (S-4):
+
+| Verbo | Ruta | Quién | Qué hace | CU | Respuestas |
+|---|---|---|---|---|---|
+| GET | `/notificaciones` | todos | Avisos del usuario que hace la petición (confirmación, oferta, caducidad…) | CU-S4 | 200 |
+
+## Comunicación interna
+- Catálogo → reservas: eventos `actividad.publicada`, `actividad.modificada` y `actividad.cancelada`, por RabbitMQ.
+- Reservas → notificaciones: eventos `inscripcion.confirmada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ.
+- Antes de reducir el aforo, catálogo pregunta a reservas, mediante una llamada HTTP interna protegida con *Circuit Breaker*, cuántas plazas hay confirmadas.

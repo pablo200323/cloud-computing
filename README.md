@@ -83,6 +83,65 @@ En este caso no se ha identificado ningún intermediario. Aparecería si, por ej
 ### Análisis económico
 La demanda de la aplicación se concentra en picos de unos minutos al abrir las inscripciones, y el resto del tiempo es mínima. Con una infraestructura propia y fija habría que comprar y mantener todo el año la capacidad que exige el pico, aunque casi siempre estuviera ociosa. En la nube, en cambio, los recursos se consumen y se pagan según la demanda: en reposo se mantiene el mínimo de réplicas, durante el pico se añaden solo las de los servicios que reciben la carga, y al terminar se liberan. La inversión inicial en servidores se sustituye por un gasto variable que crece y decrece con el uso real. Además, cuando la infraestructura no se necesita, se puede destruir por completo desde el código para no generar ningún gasto.
 
+## 5. Especificación de la API REST
+
+Todas las rutas empiezan por `/api/v1` y usan JSON. El usuario que hace la petición se identifica con la cabecera `X-Usuario-Id`, por lo que no aparece en las rutas ni en los cuerpos; el `{id}` de cada ruta es siempre el del recurso (actividad, inscripción u oferta). Cada servicio expone además `GET /health` para comprobar su estado.
+
+### Catálogo
+- `GET /actividades`: lista las actividades publicadas. Se puede filtrar por categoría y fechas.
+- `GET /actividades/{id}`: devuelve el detalle de una actividad.
+- `POST /actividades`: el organizador crea una actividad.
+- `PATCH /actividades/{id}`: el organizador modifica una actividad o su aforo.
+- `POST /actividades/{id}/publicar`: abre la actividad al público.
+- `POST /actividades/{id}/cancelar`: cancela la actividad y avisa a los inscritos.
+
+### Reservas
+- `POST /actividades/{id}/cola`: el participante entra en la cola de la actividad.
+- `GET /actividades/{id}/cola`: devuelve su posición en la cola y si ya tiene turno.
+- `POST /actividades/{id}/retenciones`: le guarda una plaza durante 10 minutos.
+- `POST /actividades/{id}/inscripciones`: confirma la plaza guardada.
+- `DELETE /inscripciones/{id}`: cancela una inscripción y ofrece la plaza al primero de la lista de espera.
+- `POST /actividades/{id}/lista-espera`: el participante se apunta a la lista de espera.
+- `POST /lista-espera/{id}/aceptar` y `POST /lista-espera/{id}/rechazar`: acepta o rechaza la plaza que se le ofrece.
+- `GET /inscripciones`: devuelve las inscripciones y listas de espera del usuario que hace la petición.
+
+### Notificaciones
+- `GET /notificaciones`: devuelve los avisos del usuario que hace la petición.
+
+### Ejemplos de payloads
+
+Crear una actividad (`POST /api/v1/actividades`):
+```json
+{
+  "titulo": "Taller de escalada",
+  "descripcion": "Iniciación en rocódromo. Material incluido.",
+  "categoria": "deporte",
+  "lugar": "Pabellón deportivo",
+  "inicio": "2027-02-10T18:00:00+01:00",
+  "fin": "2027-02-10T20:00:00+01:00",
+  "aforo": 30,
+  "apertura_inscripcion": "2027-02-01T10:00:00+01:00",
+  "cierre_inscripcion": "2027-02-09T23:59:00+01:00"
+}
+```
+
+Consultar la posición en la cola (`GET /api/v1/actividades/{id}/cola`), respuesta:
+```json
+{ "posicion": 143, "tiene_turno": false, "turno_expira_en": null }
+```
+
+Guardar una plaza (`POST /api/v1/actividades/{id}/retenciones`), respuesta `201`:
+```json
+{ "actividad_id": "…", "expira_en": "2027-02-01T10:10:00+01:00", "plazas_restantes": 7 }
+```
+
+Error común a todos los servicios:
+```json
+{ "error": { "codigo": "SIN_PLAZAS", "mensaje": "No quedan plazas libres en esta actividad" } }
+```
+
+La especificación completa, con todas las rutas y sus códigos de respuesta, está en [docs/api.md](docs/api.md).
+
 ## Flujo de trabajo
 
 ### Estrategia de ramas
