@@ -69,6 +69,20 @@ La aplicación aprovecha las cinco características esenciales del *cloud comput
 - **Rápida elasticidad:** cada servicio escala de forma automática e independiente según su carga. Por ejemplo, al abrir unas inscripciones se añaden réplicas del servicio de reservas, que es el que recibe el pico, sin replicar el resto, y al terminar se liberan. La entrada por turnos y la cola de mensajes reparten la carga para que el escalado tenga tiempo de reaccionar.
 - **Servicio medido:** cada servicio expone métricas y registros de uso, que permiten saber qué recursos consume y decidir cuándo escalar. Como los recursos se liberan cuando no hacen falta, solo se paga por lo que se usa durante los picos, y no por una capacidad fija todo el año.
 
+## 3. Actores según NIST SP 500-292 y análisis económico
+
+La arquitectura de referencia del NIST [2] define cinco actores: consumidor (*Cloud Consumer*), proveedor (*Cloud Provider*), intermediario (*Cloud Broker*), auditor (*Cloud Auditor*) y operador (*Cloud Carrier*). En esta aplicación se identifican así:
+
+- **Consumidor:** las organizaciones que publican actividades y sus participantes, que usan la plataforma sin instalar ni mantener nada. A su vez, el proyecto es consumidor de la infraestructura del proveedor cloud, sobre la que despliega sus servicios.
+- **Proveedor:** el proveedor de la infraestructura, que por ahora es una nube privada propia, y el propio proyecto, que ofrece la plataforma de inscripción a las organizaciones.
+- **Auditor:** un auditor externo de protección de datos que compruebe el cumplimiento del Reglamento General de Protección de Datos (RGPD), ya que la aplicación guarda datos personales de los participantes. Las comprobaciones automáticas del flujo de despliegue y los registros de la aplicación le sirven como evidencia.
+- **Operador:** los operadores de red (proveedores de Internet y operadores móviles) que llevan las peticiones de los usuarios hasta la plataforma.
+
+En este caso no se ha identificado ningún intermediario. Aparecería si, por ejemplo, un servicio central de la universidad gestionara la plataforma junto con otros servicios cloud y negociara con varios proveedores en nombre de los centros.
+
+### Análisis económico
+La demanda de la aplicación se concentra en picos de unos minutos al abrir las inscripciones, y el resto del tiempo es mínima. Con una infraestructura propia y fija habría que comprar y mantener todo el año la capacidad que exige el pico, aunque casi siempre estuviera ociosa. En la nube, en cambio, los recursos se consumen y se pagan según la demanda: en reposo se mantiene el mínimo de réplicas, durante el pico se añaden solo las de los servicios que reciben la carga, y al terminar se liberan. La inversión inicial en servidores se sustituye por un gasto variable que crece y decrece con el uso real. Además, cuando la infraestructura no se necesita, se puede destruir por completo desde el código para no generar ningún gasto.
+
 ## Flujo de trabajo
 
 ### Estrategia de ramas
@@ -94,6 +108,7 @@ Se sigue la convención Conventional Commits: `tipo: descripción`.
 
 ## Referencias
 1. P. Mell y T. Grance, *The NIST Definition of Cloud Computing*, NIST Special Publication 800-145, National Institute of Standards and Technology, septiembre de 2011. https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-145.pdf
+2. F. Liu, J. Tong, J. Mao, R. Bohn, J. Messina, L. Badger y D. Leaf, *NIST Cloud Computing Reference Architecture*, NIST Special Publication 500-292, National Institute of Standards and Technology, septiembre de 2011. https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication500-292.pdf
 
 ## Licencia
 [MIT](LICENSE)
