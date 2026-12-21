@@ -14,16 +14,11 @@ assignees: pablo200323
 
 ## Criterios de aceptación
 
-<!-- Formato: Dado <situación de partida>, cuando <acción>, entonces <resultado observable>. Uno por línea. -->
-
-- [ ] **Dado** …, **cuando** …, **entonces** …
-- [ ] **Dado** …, **cuando** …, **entonces** …
+- [ ] <criterio>
 
 ## Tareas técnicas
 
-- [ ] …
-- [ ] Tests unitarios y de integración
-- [ ] Documentación de la API actualizada (si cambia algún endpoint)
+- [ ] <tarea>
 
 ## Notas
 
