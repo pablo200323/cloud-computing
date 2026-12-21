@@ -83,6 +83,37 @@ En este caso no se ha identificado ningún intermediario. Aparecería si, por ej
 ### Análisis económico
 La demanda de la aplicación se concentra en picos de unos minutos al abrir las inscripciones, y el resto del tiempo es mínima. Con una infraestructura propia y fija habría que comprar y mantener todo el año la capacidad que exige el pico, aunque casi siempre estuviera ociosa. En la nube, en cambio, los recursos se consumen y se pagan según la demanda: en reposo se mantiene el mínimo de réplicas, durante el pico se añaden solo las de los servicios que reciben la carga, y al terminar se liberan. La inversión inicial en servidores se sustituye por un gasto variable que crece y decrece con el uso real. Además, cuando la infraestructura no se necesita, se puede destruir por completo desde el código para no generar ningún gasto.
 
+## 4. Arquitectura
+
+![Diagrama de arquitectura](docs/arquitectura.png)
+
+La aplicación se divide en tres microservicios con base de datos propia. Se comunican sobre todo mediante eventos y solo se accede a ellos a través de un punto de entrada único.
+
+### Redes
+La arquitectura se divide en dos redes. En la red pública solo está el API Gateway, que es el único componente accesible desde fuera y por el que entran todas las peticiones del cliente. Los microservicios, RabbitMQ y PostgreSQL están en una red privada, sin acceso directo desde el exterior, de modo que solo pueden alcanzarlos el gateway y los propios componentes internos.
+
+### Componentes
+- **API Gateway:** recibe las peticiones del cliente y las dirige al microservicio que corresponde según la ruta.
+- **Catálogo:** usuarios, roles y actividades.
+- **Reservas:** cola virtual, retenciones, inscripciones y lista de espera. Tiene dos contenedores con la misma imagen:
+  - **API:** atiende las peticiones y escala con varias réplicas en los picos.
+  - **Reloj (1 réplica):** cada pocos segundos libera las retenciones caducadas, caduca las ofertas y admite el siguiente lote de la cola.
+- **Notificaciones:** registra los avisos de cada usuario a partir de los eventos que recibe.
+- **RabbitMQ:** transporta los eventos entre microservicios.
+- **PostgreSQL:** un servidor con tres bases de datos separadas, una por microservicio, cada una con su propio usuario.
+
+### Comunicación
+| Conexión | Protocolo | Tipo |
+|---|---|---|
+| Cliente → API Gateway | HTTPS | Síncrona |
+| API Gateway → microservicios | HTTP | Síncrona |
+| Catálogo → Reservas (plazas confirmadas antes de reducir un aforo) | HTTP | Síncrona |
+| Microservicios ↔ RabbitMQ | AMQP | Asíncrona (eventos) |
+| Microservicios → PostgreSQL | SQL | Síncrona |
+
+### Decisiones de diseño
+La mayor parte de la comunicación entre microservicios se hace mediante eventos a través de RabbitMQ, siguiendo el patrón *publish-subscribe*: cada microservicio publica sus eventos sin saber quién los recibirá, y los interesados se suscriben a ellos. Así, si un microservicio cae, sus mensajes esperan en la cola y el resto sigue funcionando. Los datos siguen el patrón *Database per service*: cada microservicio tiene su propia base de datos dentro del mismo servidor PostgreSQL, con un usuario que solo puede acceder a ella, y los demás solo conocen esos datos a través de eventos o de su API. El reloj de reservas se ejecuta en un contenedor aparte con una sola réplica, para que escalar la API de reservas no multiplique las tareas periódicas. Por último, las llamadas síncronas (del API Gateway a los microservicios y de Catálogo a Reservas) se protegen con el patrón *Circuit Breaker*: si un servicio falla varias veces seguidas, se deja de llamarlo durante un tiempo y se responde con un error inmediato, para que el fallo no se propague al resto del sistema.
+
 ## 5. Especificación de la API REST
 
 Todas las rutas empiezan por `/api/v1` y usan JSON. El usuario que hace la petición se identifica con la cabecera `X-Usuario-Id`, por lo que no aparece en las rutas ni en los cuerpos; el `{id}` de cada ruta es siempre el del recurso (actividad, inscripción u oferta). Cada servicio expone además `GET /health` para comprobar su estado.
