@@ -7,7 +7,6 @@ Plataforma genérica de inscripción a actividades con aforo limitado, cola virt
 - **Actor**: quien interactúa con el sistema. Puede ser una persona (participante, organizador, administrador) o el propio sistema actuando por tiempo (el **reloj del sistema**).
 - **Flujo principal**: el camino en el que todo sale bien. **Flujo alternativo**: una desviación (sin plazas, se acaba el tiempo, etc.).
 - **Retención**: plaza apartada temporalmente a nombre de alguien mientras confirma. Caduca a los 10 minutos.
-- **TTL (*time to live*)**: tiempo de vida de un dato. Al cumplirse, el dato desaparece solo. En Redis, las retenciones se guardan con TTL de 10 minutos.
 - **Cola FIFO (*first in, first out*)**: el primero que llega es el primero que sale.
 - **Admisión por lotes**: la cola deja pasar a N personas cada cierto intervalo, no a todas a la vez.
 
@@ -37,7 +36,7 @@ Plataforma genérica de inscripción a actividades con aforo limitado, cola virt
 
 **CU-02 Entrar en la cola virtual** (RN-4, RN-5). En la apertura de inscripciones el participante entra en la cola, ve su posición y, cuando le llega el lote, recibe un turno para reservar. *Alternativo:* si cierra la página y vuelve, conserva su posición. Si el turno no se usa, caduca.
 
-**CU-03 Reservar plaza** (RN-1, RN-2, RN-6). Con turno, el participante pide plaza. El sistema descuenta 1 del contador atómico de plazas y crea una retención de 10 min. *Alternativos:* sin plazas → se le ofrece la lista de espera (CU-05); ya tiene plaza en esa actividad → rechazo; dos personas piden la última plaza a la vez → solo una la obtiene.
+**CU-03 Reservar plaza** (RN-1, RN-2, RN-6). Con turno, el participante pide plaza. El sistema descuenta 1 de las plazas libres en una única operación atómica de la base de datos y crea una retención de 10 min. *Alternativos:* sin plazas → se le ofrece la lista de espera (CU-05); ya tiene plaza en esa actividad → rechazo; dos personas piden la última plaza a la vez → solo una la obtiene.
 
 **CU-04 Confirmar inscripción** (RN-1). Dentro de los 10 min, el participante confirma. La inscripción se guarda en PostgreSQL y se le notifica. *Alternativo:* si la retención ya caducó → error y vuelta al paso de reserva.
 
@@ -80,7 +79,7 @@ Plataforma genérica de inscripción a actividades con aforo limitado, cola virt
 | CU-S3 | Admitir lote |
 | CU-S4 | Enviar notificaciones |
 
-**CU-S1 Caducar retenciones** (RN-1). Al cumplirse el TTL, la plaza vuelve al contador.
+**CU-S1 Caducar retenciones** (RN-1). Cada pocos segundos, el reloj busca las retenciones vencidas y devuelve sus plazas a las plazas libres.
 
 **CU-S2 Caducar ofertas** (RN-3). Una oferta vencida pasa al siguiente de la lista.
 
