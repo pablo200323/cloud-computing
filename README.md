@@ -2,8 +2,6 @@
 
 Proyecto de prácticas de *Cloud Computing: Fundamentos e Infraestructuras* (Máster en Ingeniería Informática, UGR, curso 2026-27).
 
-> 🚧 README provisional. Los apartados del hito 1 (dominio, NIST SP 800-145, NIST SP 500-292, arquitectura y API REST) se completarán a lo largo del hito.
-
 ## 1. Descripción del dominio
 
 ### Problema de negocio
