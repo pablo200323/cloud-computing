@@ -18,7 +18,7 @@ Para resolverlo se desarrollará una plataforma de inscripción, con las activid
 
 Todas las peticiones entrarán por un único punto de acceso, que las dirigirá al servicio correspondiente.
 
-Durante los picos, la plataforma dejará pasar a los usuarios por turnos, en grupos y en orden de llegada, para no recibir nunca más carga de la que puede atender. Cada servicio escalará por separado: se añadirán recursos solo para soportar el pico y se liberarán al terminar, de modo que solo se pague por lo que se usa. Los servicios se comunicarán mediante mensajes asíncronos, y en las llamadas directas se aplicará el patrón *Circuit Breaker*, para que el fallo de un servicio no deje sin funcionamiento a los demás.
+Durante los picos, la plataforma dejará pasar a los usuarios por turnos, en grupos y en orden de llegada, para no recibir nunca más carga de la que puede atender. Cada servicio escalará por separado: se añadirán recursos solo para soportar el pico y se liberarán al terminar, de modo que solo se pague por lo que se usa. Los servicios se comunicarán mediante mensajes asíncronos. Así, confirmar una inscripción no tendrá que esperar a que se generen los avisos y, en los picos, los mensajes se acumularán en una cola para que cada servicio los procese a su ritmo.
 
 Cuando a un usuario le llegue su turno, la plataforma le guardará una plaza durante 10 minutos para que complete la inscripción. Si no la confirma en ese tiempo, la plaza vuelve a quedar libre para otra persona. Si la actividad ya está completa, podrá apuntarse a una lista de espera y, cuando se libere una plaza, se le ofrecerá automáticamente por orden de llegada.
 
@@ -105,12 +105,11 @@ La arquitectura se divide en dos redes. En la red pública solo está el API Gat
 |---|---|---|
 | Cliente → API Gateway | HTTPS | Síncrona |
 | API Gateway → microservicios | HTTP | Síncrona |
-| Catálogo → Reservas (plazas confirmadas antes de reducir un aforo) | HTTP | Síncrona |
 | Microservicios ↔ RabbitMQ | AMQP | Asíncrona (eventos) |
 | Microservicios → PostgreSQL | SQL | Síncrona |
 
 ### Decisiones de diseño
-La mayor parte de la comunicación entre microservicios se hace mediante eventos a través de RabbitMQ, siguiendo el patrón *publish-subscribe*: cada microservicio publica sus eventos sin saber quién los recibirá, y los interesados se suscriben a ellos. Así, si un microservicio cae, sus mensajes esperan en la cola y el resto sigue funcionando. Los datos siguen el patrón *Database per service*: cada microservicio tiene su propia base de datos dentro del mismo servidor PostgreSQL, con un usuario que solo puede acceder a ella, y los demás solo conocen esos datos a través de eventos o de su API. El reloj de reservas se ejecuta en un contenedor aparte con una sola réplica, para que escalar la API de reservas no multiplique las tareas periódicas. Por último, las llamadas síncronas (del API Gateway a los microservicios y de Catálogo a Reservas) se protegen con el patrón *Circuit Breaker*: si un servicio falla varias veces seguidas, se deja de llamarlo durante un tiempo y se responde con un error inmediato, para que el fallo no se propague al resto del sistema.
+La mayor parte de la comunicación entre microservicios se hace mediante eventos a través de RabbitMQ, siguiendo el patrón *publish-subscribe*: cada microservicio publica sus eventos sin saber quién los recibirá, y los interesados se suscriben a ellos. Se ha elegido este modelo porque una misma acción interesa a varios microservicios (al cancelar una actividad, Reservas anula las inscripciones y Notificaciones avisa a los inscritos) y porque los avisos no necesitan una respuesta inmediata: en los picos se acumulan en la cola y se procesan sin frenar las reservas. Además, si un microservicio cae, sus mensajes esperan en la cola y el resto sigue funcionando. Los datos siguen el patrón *Database per service*: cada microservicio tiene su propia base de datos dentro del mismo servidor PostgreSQL, con un usuario que solo puede acceder a ella, y los demás solo conocen esos datos a través de eventos o de su API. El reloj de reservas se ejecuta en un contenedor aparte con una sola réplica, para que escalar la API de reservas no multiplique las tareas periódicas. Por último, cuando un microservicio necesita en el momento un dato de otro, lo consulta por HTTP a través del API Gateway. Por ejemplo, antes de reducir el aforo de una actividad, Catálogo consulta a Reservas cuántas plazas hay ocupadas.
 
 ## 5. Especificación de la API REST
 
