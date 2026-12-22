@@ -4,7 +4,7 @@
 - **API REST**: una forma de exponer un servicio por HTTP en la que cada cosa es un **recurso** con su URL (`/actividades/42`) y se manipula con los **verbos HTTP**.
 - **Verbos**: `GET` lee sin modificar nada, `POST` crea o lanza una acción, `PATCH` modifica una parte, `PUT` sustituye entero y `DELETE` elimina o cancela.
 - **Payload**: el cuerpo JSON que se envía o se recibe.
-- **Código de estado**: un número que resume el resultado. `200` OK, `201` creado, `202` aceptado (se procesa después), `204` sin contenido, `403` sin permiso, `404` no existe, `409` conflicto con el estado actual, `410` ya no existe (caducado) y `422` datos mal formados (es el que devuelve FastAPI al validar).
+- **Código de estado**: un número que resume el resultado. `200` OK, `201` creado, `202` aceptado (se procesa después), `204` sin contenido, `403` sin permiso, `404` no existe, `409` conflicto con el estado actual, `410` ya no existe (caducado), `422` datos mal formados (es el que devuelve FastAPI al validar), `423` bloqueado temporalmente y `503` servicio no disponible.
 - **Parámetro de ruta / de consulta**: `/actividades/{id}` frente a `/actividades?categoria=deporte`.
 - **OpenAPI**: un estándar para describir una API en un fichero. FastAPI lo genera automáticamente y ofrece una página de pruebas en `/docs`.
 
@@ -26,7 +26,7 @@
 | GET | `/actividades` | todos | Lista las actividades publicadas (filtros `categoria`, `desde`, `hasta`) | CU-01 | 200 |
 | GET | `/actividades/{id}` | todos | Detalle de una actividad | CU-01 | 200, 404 |
 | POST | `/actividades` | organizador | Crea una actividad en estado `BORRADOR` | CU-09 | 201, 403, 422 |
-| PATCH | `/actividades/{id}` | su organizador | Modifica datos o aforo | CU-10 | 200, 403, 409 (aforo menor que los inscritos, S-5) |
+| PATCH | `/actividades/{id}` | su organizador | Modifica datos o aforo | CU-10 | 200, 403, 409 (aforo menor que las plazas ocupadas, S-5), 503 (reservas no responde) |
 | POST | `/actividades/{id}/publicar` | su organizador | Pasa de `BORRADOR` a `PUBLICADA` | CU-09 | 200, 409 |
 | POST | `/actividades/{id}/cancelar` | su organizador | Cancela y avisa a inscritos y a la lista de espera | CU-10 | 200, 409 |
 | POST | `/usuarios` | todos | Alta de usuario simulada (S-3) | — | 201, 409 (email repetido) |
@@ -56,9 +56,10 @@
 | Verbo | Ruta | Quién | Qué hace | CU | Respuestas |
 |---|---|---|---|---|---|
 | GET | `/actividades/{id}/disponibilidad` | todos | Plazas libres y si la cola está activa | CU-01 | 200, 404 |
+| PUT | `/actividades/{id}/bloqueo` | catálogo, en nombre de su organizador | Bloquea o desbloquea las nuevas reservas, según el campo `bloqueado`, y devuelve las plazas ocupadas. El bloqueo caduca a los 30 s | CU-10 | 200, 403, 404 |
 | POST | `/actividades/{id}/cola` | participante | Entra en la cola (si ya estaba, conserva su posición) | CU-02 | 202, 409 (cola no activa) |
 | GET | `/actividades/{id}/cola` | participante | Información de la cola para quien llama (`X-Usuario-Id`): su posición y, si lo tiene, su turno y cuándo vence | CU-02 | 200, 404 (no está en la cola) |
-| POST | `/actividades/{id}/retenciones` | participante | Retiene una plaza durante 10 min | CU-03 | 201, 403 (cola activa y sin turno), 409 `SIN_PLAZAS` o `YA_TIENE_PLAZA` |
+| POST | `/actividades/{id}/retenciones` | participante | Retiene una plaza durante 10 min | CU-03 | 201, 403 (cola activa y sin turno), 409 `SIN_PLAZAS` o `YA_TIENE_PLAZA`, 423 `ACTIVIDAD_BLOQUEADA` |
 | POST | `/actividades/{id}/inscripciones` | participante | Confirma su retención | CU-04 | 201, 410 `RETENCION_CADUCADA` |
 | DELETE | `/inscripciones/{id}` | su participante | Cancela (la fila se queda como `CANCELADA`) y lanza una oferta al primero de la lista | CU-07 | 204, 403, 409 (actividad empezada, S-5) |
 | POST | `/actividades/{id}/lista-espera` | participante | Se apunta a la lista de espera | CU-05 | 201, 409 (ya inscrito o ya en la lista) |
@@ -94,4 +95,4 @@ No atiende peticiones de usuarios, salvo una consulta para ver los avisos simula
 ## Comunicación interna
 - Catálogo → reservas: eventos `actividad.publicada`, `actividad.modificada` y `actividad.cancelada`, por RabbitMQ.
 - Reservas → notificaciones: eventos `inscripcion.confirmada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ.
-- Antes de reducir el aforo, catálogo pregunta a reservas, mediante una llamada HTTP interna protegida con *Circuit Breaker*, cuántas plazas hay confirmadas.
+- Antes de reducir el aforo, catálogo pide a reservas, a través del API Gateway, que bloquee las nuevas reservas y le devuelva las plazas ocupadas. Si el cambio es válido, reservas actualiza su aforo y quita el bloqueo al recibir `actividad.modificada`.
