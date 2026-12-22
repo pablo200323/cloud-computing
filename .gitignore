@@ -21,3 +21,6 @@ htmlcov/
 .vscode/
 .idea/
 .DS_Store
+
+# Configuración local del asistente
+CLAUDE.md
