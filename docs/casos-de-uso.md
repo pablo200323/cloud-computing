@@ -57,7 +57,7 @@ Plataforma genérica de inscripción a actividades con aforo limitado, cola virt
 
 **CU-09 Crear y publicar actividad.** El organizador define título, descripción, fecha, aforo y la apertura y cierre de inscripciones. *Alternativo:* datos incoherentes (aforo ≤ 0, cierre posterior a la actividad) → rechazo.
 
-**CU-10 Modificar o cancelar actividad** (RN-3, RN-6). *Ampliar aforo* → se generan ofertas a la lista de espera. *Reducir aforo* por debajo de los inscritos → rechazo (supuesto). *Cancelar* → se notifica a inscritos y a la lista de espera.
+**CU-10 Modificar o cancelar actividad** (RN-3, RN-6). *Ampliar aforo* → se generan ofertas a la lista de espera. *Reducir aforo* por debajo de las plazas ocupadas (inscritos y retenciones activas) → rechazo (supuesto). *Cancelar* → se notifica a inscritos y a la lista de espera.
 
 **CU-11 Consultar inscritos y lista de espera** de sus actividades, con posibilidad de exportarlos.
 
@@ -92,7 +92,7 @@ Plataforma genérica de inscripción a actividades con aforo limitado, cola virt
 - S-2: las actividades son gratuitas (no hay pago).
 - S-3: la autenticación de usuarios queda fuera del alcance y se simula (por ejemplo, con un identificador de usuario en la petición).
 - S-4: las notificaciones se simulan con logs o un email de prueba.
-- S-5: no se puede cancelar una vez empezada la actividad, ni reducir el aforo por debajo de los inscritos.
+- S-5: no se puede cancelar una vez empezada la actividad, ni reducir el aforo por debajo de las plazas ocupadas.
 - S-6: la duración del turno al salir de la cola es de 5 min.
 - S-7: por defecto, la cola admite lotes de 50 personas cada 30 s.
 - S-8: la cola está activa durante los 30 primeros minutos desde la apertura de inscripciones.
