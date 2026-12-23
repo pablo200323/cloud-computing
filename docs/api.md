@@ -16,7 +16,7 @@
   { "error": { "codigo": "SIN_PLAZAS", "mensaje": "No quedan plazas libres en esta actividad" } }
   ```
 - Fechas en ISO 8601 con zona horaria, por ejemplo `2027-02-10T18:00:00+01:00`.
-- Todos los servicios exponen `GET /health`, que comprueba la conexión con sus dependencias (PostgreSQL y RabbitMQ, según el servicio) (el hito 5 exige un endpoint `/health` o `/healthz` que valide la conectividad con la base de datos o los servicios dependientes).
+- Todos los servicios exponen `GET /health`, que comprueba la conexión con sus dependencias (PostgreSQL y RabbitMQ, según el servicio) (el hito 5 exige un endpoint `/health` o `/healthz` que valide la conectividad con la base de datos o los servicios dependientes). Devuelve `200` con `{ "estado": "ok" }` o, si falla la base de datos, `503` con el código de error `BD_NO_DISPONIBLE`.
 - El usuario que hace la petición nunca aparece en las rutas ni en los cuerpos: se toma de `X-Usuario-Id`. El `{id}` de cada ruta es siempre el del recurso (actividad, inscripción u oferta).
 
 ## Servicio de catálogo
