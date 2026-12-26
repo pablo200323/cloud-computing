@@ -13,3 +13,4 @@ SQL
 
 create_database catalogo "$CATALOGO_DB_PASSWORD"
 create_database reservas "$RESERVAS_DB_PASSWORD"
+create_database notificaciones "$NOTIFICACIONES_DB_PASSWORD"
