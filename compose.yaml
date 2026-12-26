@@ -4,6 +4,7 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD:?}
+      RESERVAS_DB_PASSWORD: ${RESERVAS_DB_PASSWORD:?}
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
@@ -23,6 +24,26 @@ services:
     ports:
       # Temporary, until the gateway is the only way in
       - "127.0.0.1:8001:8000"
+    networks:
+      - private
+    healthcheck:
+      # The slim image has no curl
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health")
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  reservas:
+    build: services/reservas
+    environment:
+      DATABASE_URL: postgresql://reservas:${RESERVAS_DB_PASSWORD:?}@postgres:5432/reservas
+    ports:
+      # Temporary, until the gateway is the only way in
+      - "127.0.0.1:8002:8000"
     networks:
       - private
     healthcheck:
