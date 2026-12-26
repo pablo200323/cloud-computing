@@ -5,6 +5,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD:?}
       RESERVAS_DB_PASSWORD: ${RESERVAS_DB_PASSWORD:?}
+      NOTIFICACIONES_DB_PASSWORD: ${NOTIFICACIONES_DB_PASSWORD:?}
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
@@ -15,6 +16,28 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 5s
       timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    # As root, an early healthcheck can create files RabbitMQ can't read
+    user: rabbitmq
+    # RabbitMQ stores its data under the hostname, so it can't change
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      # Management web page, only for local use
+      - "127.0.0.1:15672:15672"
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 10s
       retries: 10
 
   catalogo:
@@ -57,8 +80,29 @@ services:
       timeout: 3s
       retries: 10
 
+  notificaciones:
+    build: services/notificaciones
+    environment:
+      DATABASE_URL: postgresql://notificaciones:${NOTIFICACIONES_DB_PASSWORD:?}@postgres:5432/notificaciones
+    ports:
+      # Temporary, until the gateway is the only way in
+      - "127.0.0.1:8003:8000"
+    networks:
+      - private
+    healthcheck:
+      # The slim image has no curl
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health")
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 networks:
   private:
 
 volumes:
   postgres-data:
+  rabbitmq-data:

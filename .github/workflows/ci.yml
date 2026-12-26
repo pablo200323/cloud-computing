@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [catalogo, reservas]
+        service: [catalogo, reservas, notificaciones]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [catalogo, reservas]
+        service: [catalogo, reservas, notificaciones]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -68,7 +68,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        service: [catalogo, reservas]
+        service: [catalogo, reservas, notificaciones]
     steps:
       - uses: actions/checkout@v7
       - uses: docker/metadata-action@v6
