@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from psycopg import AsyncConnection
@@ -42,6 +43,39 @@ async def mark_as_published(
     await cursor.execute(
         "UPDATE actividades SET estado = 'PUBLICADA' WHERE id = %s"
         " RETURNING *",
+        [activity_id],
+    )
+    return await cursor.fetchone()
+
+
+async def list_published(
+    connection: AsyncConnection,
+    category: str | None,
+    starts_from: datetime | None,
+    starts_until: datetime | None,
+) -> list[dict]:
+    cursor = connection.cursor(row_factory=dict_row)
+    # A filter without a value lets every activity through
+    await cursor.execute(
+        """
+        SELECT * FROM actividades
+        WHERE estado = 'PUBLICADA'
+            AND (%(category)s::text IS NULL OR categoria = %(category)s)
+            AND (%(from)s::timestamptz IS NULL OR inicio >= %(from)s)
+            AND (%(until)s::timestamptz IS NULL OR inicio <= %(until)s)
+        ORDER BY inicio, id
+        """,
+        {"category": category, "from": starts_from, "until": starts_until},
+    )
+    return await cursor.fetchall()
+
+
+async def get_published(
+    connection: AsyncConnection, activity_id: UUID
+) -> dict | None:
+    cursor = connection.cursor(row_factory=dict_row)
+    await cursor.execute(
+        "SELECT * FROM actividades WHERE id = %s AND estado = 'PUBLICADA'",
         [activity_id],
     )
     return await cursor.fetchone()

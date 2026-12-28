@@ -14,6 +14,8 @@ from app.logic.activities import (
 )
 from app.repositories.activities import (
     create_activity,
+    get_published,
+    list_published,
     lock_activity,
     mark_as_published,
 )
@@ -82,6 +84,34 @@ async def get_organizer_id(
             403, "SIN_PERMISO", "Solo un organizador puede hacer esto"
         )
     return user_id
+
+
+@router.get("", summary="Listar las actividades publicadas")
+async def list_activities(
+    request: Request,
+    categoria: Text | None = None,
+    desde: AwareDatetime | None = None,
+    hasta: AwareDatetime | None = None,
+) -> list[Activity]:
+    async with request.app.state.pool.connection() as connection:
+        return await list_published(connection, categoria, desde, hasta)
+
+
+@router.get(
+    "/{id}",
+    summary="Consultar una actividad publicada",
+    responses={404: {"model": ErrorResponse, "description": "No existe"}},
+)
+async def get_activity(
+    request: Request, activity_id: Annotated[UUID, Path(alias="id")]
+) -> Activity:
+    async with request.app.state.pool.connection() as connection:
+        activity = await get_published(connection, activity_id)
+    if activity is None:
+        raise ApiError(
+            404, "ACTIVIDAD_NO_ENCONTRADA", "La actividad no existe"
+        )
+    return activity
 
 
 @router.post(

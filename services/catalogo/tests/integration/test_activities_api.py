@@ -225,3 +225,101 @@ def test_stays_a_draft_when_rabbitmq_is_down(client, catalog_database):
 
     assert response.status_code == 503
     assert status_of(catalog_database, draft["id"]) == "BORRADOR"
+
+
+def save_activity(database_url, title, start, category="deporte", **changes):
+    activity = new_activity(titulo=title, categoria=category)
+    activity |= {
+        "organizador_id": ORGANIZER_ID,
+        "inicio": start,
+        "fin": "2030-12-31T00:00:00Z",
+        "apertura_inscripcion": "2029-01-01T00:00:00Z",
+        "cierre_inscripcion": "2029-02-01T00:00:00Z",
+        "estado": "PUBLICADA",
+    }
+    activity |= changes
+    columns = ", ".join(activity)
+    values = ", ".join(f"%({column})s" for column in activity)
+    with psycopg.connect(database_url) as connection:
+        return connection.execute(
+            f"INSERT INTO actividades ({columns}) VALUES ({values})"
+            " RETURNING id::text",
+            activity,
+        ).fetchone()[0]
+
+
+def titles(response):
+    assert response.status_code == 200
+    return [activity["titulo"] for activity in response.json()]
+
+
+def test_lists_only_published_activities_by_date(client, catalog_database):
+    save_activity(catalog_database, "Segunda", "2030-03-02T10:00:00Z")
+    save_activity(catalog_database, "Primera", "2030-03-01T10:00:00Z")
+    for status in ("BORRADOR", "CANCELADA"):
+        save_activity(
+            catalog_database, status, "2030-03-01T10:00:00Z", estado=status
+        )
+
+    assert titles(client.get(URL)) == ["Primera", "Segunda"]
+
+
+@pytest.mark.parametrize(
+    "filters, expected",
+    [
+        ({"categoria": "cultura"}, ["B"]),
+        ({"desde": "2030-03-02T10:00:00Z"}, ["B", "C"]),
+        ({"hasta": "2030-03-02T10:00:00Z"}, ["A", "B"]),
+        (
+            {
+                "categoria": "deporte",
+                "desde": "2030-03-02T00:00:00Z",
+                "hasta": "2030-03-04T00:00:00Z",
+            },
+            ["C"],
+        ),
+        ({"categoria": "otra"}, []),
+    ],
+)
+def test_filters_the_list(client, catalog_database, filters, expected):
+    save_activity(catalog_database, "A", "2030-03-01T10:00:00Z")
+    save_activity(catalog_database, "B", "2030-03-02T10:00:00Z", "cultura")
+    save_activity(catalog_database, "C", "2030-03-03T10:00:00Z")
+
+    assert titles(client.get(URL, params=filters)) == expected
+
+
+def test_a_wrong_date_filter_names_the_field(client):
+    response = client.get(URL, params={"desde": "ayer"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["mensaje"] == "desde: no es válido"
+
+
+def test_shows_a_published_activity(client, catalog_database):
+    activity_id = save_activity(
+        catalog_database, "Taller", "2030-03-01T10:00:00Z"
+    )
+
+    response = client.get(f"{URL}/{activity_id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == activity_id
+    assert body["descripcion"] == "Iniciación en rocódromo"
+    assert body["apertura_inscripcion"] == "2029-01-01T00:00:00Z"
+    assert body["cierre_inscripcion"] == "2029-02-01T00:00:00Z"
+
+
+@pytest.mark.parametrize("status", ["BORRADOR", "CANCELADA"])
+def test_hides_activities_that_are_not_published(
+    client, catalog_database, status
+):
+    activity_id = save_activity(
+        catalog_database, "Oculta", "2030-03-01T10:00:00Z", estado=status
+    )
+
+    response = client.get(f"{URL}/{activity_id}")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["codigo"] == "ACTIVIDAD_NO_ENCONTRADA"
