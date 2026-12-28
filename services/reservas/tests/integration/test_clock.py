@@ -1,14 +1,12 @@
 import asyncio
-import json
 
-import aio_pika
 import psycopg
 import pytest
 
 from app.clock import release_and_notify
 from app.config import Settings
 from app.database import create_pool
-from app.events import EXCHANGE, EventsUnavailable
+from app.events import EventsUnavailable
 
 ACTIVITY_ID = "00000000-0000-0000-0000-000000000101"
 OTHER_ACTIVITY_ID = "00000000-0000-0000-0000-000000000102"
@@ -57,24 +55,16 @@ def test_only_expired_holds_are_released(bookings_database, add_quota):
     assert read(bookings_database, holds) == [LUIS]
 
 
-def test_an_expired_hold_sends_a_notice(bookings_database, add_quota):
+def test_an_expired_hold_sends_a_notice(
+    bookings_database, add_quota, capture_event
+):
     add_quota(ACTIVITY_ID, places=5)
     add_hold(bookings_database, ACTIVITY_ID, ANA, "-1 minute")
-    rabbitmq_url = Settings().rabbitmq_url
 
-    async def run():
-        async with await aio_pika.connect(rabbitmq_url) as connection:
-            channel = await connection.channel()
-            exchange = await channel.declare_exchange(
-                EXCHANGE, aio_pika.ExchangeType.TOPIC, durable=True
-            )
-            queue = await channel.declare_queue(exclusive=True)
-            await queue.bind(exchange, "retencion.caducada")
-            await run_round(bookings_database, rabbitmq_url)
-            message = await queue.get(no_ack=True, timeout=5)
-            return json.loads(message.body)
+    def release():
+        asyncio.run(run_round(bookings_database, Settings().rabbitmq_url))
 
-    assert asyncio.run(run()) == {
+    assert capture_event("retencion.caducada", release) == {
         "actividad_id": ACTIVITY_ID,
         "usuario_id": ANA,
         "titulo": "Taller",

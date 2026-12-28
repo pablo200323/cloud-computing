@@ -62,7 +62,7 @@
 | POST | `/actividades/{id}/cola` | participante | Entra en la cola (si ya estaba, conserva su posición) | CU-02 | 202, 409 (cola no activa) |
 | GET | `/actividades/{id}/cola` | participante | Información de la cola para quien llama (`X-Usuario-Id`): su posición y, si lo tiene, su turno y cuándo vence | CU-02 | 200, 404 (no está en la cola) |
 | POST | `/actividades/{id}/retenciones` | participante | Retiene una plaza durante 10 min | CU-03 | 201, 401, 403 (cola activa y sin turno), 404 `ACTIVIDAD_NO_ENCONTRADA`, 409 `SIN_PLAZAS`, `YA_TIENE_PLAZA` o `INSCRIPCION_CERRADA` (fuera del plazo de inscripción), 423 `ACTIVIDAD_BLOQUEADA` |
-| POST | `/actividades/{id}/inscripciones` | participante | Confirma su retención | CU-04 | 201, 410 `RETENCION_CADUCADA` |
+| POST | `/actividades/{id}/inscripciones` | participante | Confirma su retención | CU-04 | 201, 401, 404 `ACTIVIDAD_NO_ENCONTRADA`, 409 `YA_TIENE_PLAZA` (ya está inscrito), 410 `RETENCION_CADUCADA` (ha caducado o no tenía ninguna) |
 | DELETE | `/inscripciones/{id}` | su participante | Cancela (la fila se queda como `CANCELADA`) y lanza una oferta al primero de la lista | CU-07 | 204, 403, 409 (actividad empezada, S-5) |
 | POST | `/actividades/{id}/lista-espera` | participante | Se apunta a la lista de espera | CU-05 | 201, 409 (ya inscrito o ya en la lista) |
 | POST | `/lista-espera/{id}/aceptar` | su participante | Acepta la oferta y queda inscrito | CU-06 | 201, 410 `OFERTA_CADUCADA` |
@@ -79,7 +79,7 @@
 
 **Ejemplo: `POST /api/v1/actividades/{id}/inscripciones`** (sin cuerpo; confirma la retención de quien llama)
 ```json
-{ "id": "…", "actividad_id": "…", "estado": "CONFIRMADA", "origen": "DIRECTA", "confirmada_en": "2027-02-01T10:05:31+01:00" }
+{ "id": "…", "actividad_id": "…", "estado": "CONFIRMADA", "origen": "DIRECTA", "confirmada_en": "2027-02-01T09:05:31Z" }
 ```
 
 **Ejemplo de respuesta de `GET /api/v1/actividades/{id}/cola`**
@@ -96,5 +96,5 @@ No atiende peticiones de usuarios, salvo una consulta para ver los avisos simula
 
 ## Comunicación interna
 - Catálogo → reservas: eventos `actividad.publicada`, `actividad.modificada` y `actividad.cancelada`, por RabbitMQ. Si RabbitMQ no confirma `actividad.publicada`, la actividad sigue en borrador.
-- Reservas → notificaciones: eventos `inscripcion.confirmada`, `retencion.caducada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ. Si RabbitMQ no responde, la plaza de una retención caducada se libera igualmente y ese aviso se pierde.
+- Reservas → notificaciones: eventos `inscripcion.confirmada`, `retencion.caducada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ. Si RabbitMQ no responde, las inscripciones se confirman y las retenciones caducadas se liberan igualmente, pero esos avisos se pierden.
 - Antes de reducir el aforo, catálogo pide a reservas, a través del API Gateway, que bloquee las nuevas reservas y le devuelva las plazas ocupadas. Si el cambio es válido, reservas actualiza su aforo y quita el bloqueo al recibir `actividad.modificada`.

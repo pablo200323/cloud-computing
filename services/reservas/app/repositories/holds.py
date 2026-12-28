@@ -28,6 +28,19 @@ async def save_hold(
     return await cursor.fetchone()
 
 
+async def use_hold(
+    connection: AsyncConnection, activity_id: UUID, user_id: UUID
+) -> bool:
+    cursor = await connection.execute(
+        """
+        DELETE FROM retenciones
+        WHERE actividad_id = %s AND usuario_id = %s AND expira_en > now()
+        """,
+        [activity_id, user_id],
+    )
+    return cursor.rowcount == 1
+
+
 async def release_expired(connection: AsyncConnection) -> list[dict]:
     cursor = connection.cursor(row_factory=dict_row)
     await cursor.execute(
