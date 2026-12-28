@@ -61,3 +61,21 @@ def send_event():
 
     with_channel(reset)
     return send
+
+
+@pytest.fixture
+def add_quota(bookings_database):
+    def add(activity_id, places, opens="-1 hour", closes="1 day"):
+        with psycopg.connect(bookings_database) as connection:
+            connection.execute(
+                """
+                INSERT INTO cupos VALUES (
+                    %s, gen_random_uuid(), 'Taller', %s, %s,
+                    now() + interval '2 days',
+                    now() + %s::interval, now() + %s::interval
+                )
+                """,
+                [activity_id, places, places, opens, closes],
+            )
+
+    return add
