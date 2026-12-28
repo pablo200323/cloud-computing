@@ -1,8 +1,7 @@
+import os
 from pathlib import Path
 
 import psycopg
-
-from app.config import Settings
 
 SQL_FOLDER = Path(__file__).parent.parent / "sql"
 
@@ -43,4 +42,4 @@ def migrate(database_url: str, folder: Path) -> None:
 
 
 if __name__ == "__main__":
-    migrate(Settings().database_url, SQL_FOLDER)
+    migrate(os.environ["DATABASE_URL"], SQL_FOLDER)

@@ -5,6 +5,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
+from app.events import EventsUnavailable
+
 VALIDATION_MESSAGES = {
     "missing": "es obligatorio",
     "string_too_short": "no puede estar vacío",
@@ -74,6 +76,12 @@ def register_error_handlers(app: FastAPI) -> None:
             503,
             "BD_NO_DISPONIBLE",
             "No se puede conectar con la base de datos",
+        )
+
+    @app.exception_handler(EventsUnavailable)
+    async def handle_events_down(request: Request, error: EventsUnavailable):
+        return to_response(
+            503, "EVENTOS_NO_DISPONIBLES", "No se pueden enviar los avisos"
         )
 
     @app.exception_handler(Exception)

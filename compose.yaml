@@ -72,6 +72,7 @@ services:
     build: services/catalogo
     environment:
       DATABASE_URL: postgresql://catalogo:${CATALOGO_DB_PASSWORD:?}@postgres:5432/catalogo
+      RABBITMQ_URL: amqp://app:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
     networks:
       - private
     depends_on:
@@ -88,12 +89,27 @@ services:
       timeout: 3s
       retries: 10
 
-  reservas:
+  reservas-migrate:
     build: services/reservas
+    command: ["python", "-m", "app.migrate"]
     environment:
       DATABASE_URL: postgresql://reservas:${RESERVAS_DB_PASSWORD:?}@postgres:5432/reservas
     networks:
       - private
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  reservas:
+    build: services/reservas
+    environment:
+      DATABASE_URL: postgresql://reservas:${RESERVAS_DB_PASSWORD:?}@postgres:5432/reservas
+      RABBITMQ_URL: amqp://app:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+    networks:
+      - private
+    depends_on:
+      reservas-migrate:
+        condition: service_completed_successfully
     healthcheck:
       # The slim image has no curl
       test:

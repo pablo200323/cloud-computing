@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.logic.activities import find_date_problems
+from app.logic.activities import can_be_published, find_date_problems
 
 VALID_DATES = {
     "start": datetime(2027, 2, 10, 18, tzinfo=UTC),
@@ -46,3 +46,16 @@ def test_registration_can_close_when_the_activity_starts():
 )
 def test_explains_each_problem(changes, problem):
     assert find_date_problems(**VALID_DATES | changes) == [problem]
+
+
+@pytest.mark.parametrize(
+    "status, now, expected",
+    [
+        ("BORRADOR", VALID_DATES["now"], True),
+        ("PUBLICADA", VALID_DATES["now"], False),
+        ("CANCELADA", VALID_DATES["now"], False),
+        ("BORRADOR", VALID_DATES["start"], False),
+    ],
+)
+def test_only_future_drafts_can_be_published(status, now, expected):
+    assert can_be_published(status, VALID_DATES["start"], now) is expected

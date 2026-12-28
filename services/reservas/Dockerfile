@@ -15,6 +15,7 @@ WORKDIR /service
 
 COPY --from=builder /service/.venv .venv
 COPY app app
+COPY sql sql
 
 ENV PATH="/service/.venv/bin:$PATH"
 USER 10001
