@@ -2,12 +2,21 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Path, Request
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from app.errors import ApiError, ErrorResponse
-from app.logic.activities import can_create_activities, find_date_problems
-from app.repositories.activities import create_activity
+from app.events import publish
+from app.logic.activities import (
+    can_be_published,
+    can_manage_activities,
+    find_date_problems,
+)
+from app.repositories.activities import (
+    create_activity,
+    lock_activity,
+    mark_as_published,
+)
 from app.repositories.users import get_role
 
 router = APIRouter(prefix="/api/v1/actividades", tags=["Actividades"])
@@ -41,6 +50,16 @@ class Activity(NewActivity):
     estado: str
 
 
+class ActivityPublished(BaseModel):
+    id: UUID
+    organizador_id: UUID
+    titulo: str
+    aforo: int
+    inicio: datetime
+    apertura_inscripcion: datetime
+    cierre_inscripcion: datetime
+
+
 async def get_organizer_id(
     request: Request, x_usuario_id: Annotated[str | None, Header()] = None
 ) -> UUID:
@@ -58,9 +77,9 @@ async def get_organizer_id(
         role = await get_role(connection, user_id)
     if role is None:
         raise unidentified
-    if not can_create_activities(role):
+    if not can_manage_activities(role):
         raise ApiError(
-            403, "SIN_PERMISO", "Solo un organizador puede crear actividades"
+            403, "SIN_PERMISO", "Solo un organizador puede hacer esto"
         )
     return user_id
 
@@ -94,3 +113,51 @@ async def create(
         return await create_activity(
             connection, organizer_id, activity.model_dump()
         )
+
+
+@router.post(
+    "/{id}/publicar",
+    summary="Publicar una actividad en borrador",
+    responses={
+        401: {"model": ErrorResponse, "description": "Usuario desconocido"},
+        403: {"model": ErrorResponse, "description": "No es su organizador"},
+        404: {"model": ErrorResponse, "description": "No existe"},
+        409: {"model": ErrorResponse, "description": "No se puede publicar"},
+        503: {"model": ErrorResponse, "description": "RabbitMQ no responde"},
+    },
+)
+async def publish_activity(
+    request: Request,
+    organizer_id: Annotated[UUID, Depends(get_organizer_id)],
+    activity_id: Annotated[UUID, Path(alias="id")],
+) -> Activity:
+    state = request.app.state
+    async with state.pool.connection() as connection:
+        # Locked, so two requests at once can't both publish it
+        activity = await lock_activity(connection, activity_id)
+        if activity is None:
+            raise ApiError(
+                404, "ACTIVIDAD_NO_ENCONTRADA", "La actividad no existe"
+            )
+        if activity["organizador_id"] != organizer_id:
+            raise ApiError(
+                403, "SIN_PERMISO", "La actividad es de otro organizador"
+            )
+        if not can_be_published(
+            activity["estado"], activity["inicio"], datetime.now(UTC)
+        ):
+            raise ApiError(
+                409,
+                "ACTIVIDAD_NO_PUBLICABLE",
+                "Solo se puede publicar un borrador que no haya empezado",
+            )
+
+        published = await mark_as_published(connection, activity_id)
+        # Before the commit: if RabbitMQ fails, the activity stays a draft
+        event = ActivityPublished.model_validate(published)
+        await publish(
+            state.rabbitmq_url,
+            "actividad.publicada",
+            event.model_dump_json().encode(),
+        )
+    return published

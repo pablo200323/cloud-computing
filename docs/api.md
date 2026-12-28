@@ -15,10 +15,10 @@
   ```json
   { "error": { "codigo": "SIN_PLAZAS", "mensaje": "No quedan plazas libres en esta actividad" } }
   ```
-- Otros códigos comunes: `422` con `DATOS_NO_VALIDOS`, cuyo mensaje indica qué campos fallan, y `503` con `BD_NO_DISPONIBLE` si no se puede conectar con la base de datos.
+- Otros códigos comunes: `422` con `DATOS_NO_VALIDOS`, cuyo mensaje indica qué campos fallan, y `503` con `BD_NO_DISPONIBLE` o `EVENTOS_NO_DISPONIBLES` si no se puede conectar con la base de datos o con RabbitMQ.
 - El API Gateway usa el mismo formato en sus propios errores: `404` con `RUTA_NO_ENCONTRADA` si la ruta no corresponde a ningún servicio y `503` con `SERVICIO_NO_DISPONIBLE` si el servicio no responde.
 - Fechas en ISO 8601 con zona horaria, por ejemplo `2027-02-10T18:00:00+01:00`. Las respuestas las devuelven en UTC (`2027-02-10T17:00:00Z`), que es el mismo instante.
-- Todos los servicios exponen `GET /health`, que comprueba la conexión con sus dependencias (PostgreSQL y RabbitMQ, según el servicio) (el hito 5 exige un endpoint `/health` o `/healthz` que valide la conectividad con la base de datos o los servicios dependientes). Devuelve `200` con `{ "estado": "ok" }` o, si falla la base de datos, `503` con el código de error `BD_NO_DISPONIBLE`.
+- Todos los servicios exponen `GET /health`, que comprueba la conexión con sus dependencias (PostgreSQL y RabbitMQ, según el servicio) (el hito 5 exige un endpoint `/health` o `/healthz` que valide la conectividad con la base de datos o los servicios dependientes). Devuelve `200` con `{ "estado": "ok" }` o, si falla una dependencia, `503` con el código de error `BD_NO_DISPONIBLE` o `EVENTOS_NO_DISPONIBLES`.
 - El usuario que hace la petición nunca aparece en las rutas ni en los cuerpos: se toma de `X-Usuario-Id`. El `{id}` de cada ruta es siempre el del recurso (actividad, inscripción u oferta).
 
 ## Servicio de catálogo
@@ -29,7 +29,7 @@
 | GET | `/actividades/{id}` | todos | Detalle de una actividad | CU-01 | 200, 404 |
 | POST | `/actividades` | organizador | Crea una actividad en estado `BORRADOR` | CU-09 | 201, 401, 403, 422 (datos incoherentes o inicio en el pasado) |
 | PATCH | `/actividades/{id}` | su organizador | Modifica datos o aforo | CU-10 | 200, 403, 409 (aforo menor que las plazas ocupadas, S-5), 503 (reservas no responde) |
-| POST | `/actividades/{id}/publicar` | su organizador | Pasa de `BORRADOR` a `PUBLICADA` | CU-09 | 200, 409 |
+| POST | `/actividades/{id}/publicar` | su organizador | Pasa de `BORRADOR` a `PUBLICADA` | CU-09 | 200, 401, 403, 404 `ACTIVIDAD_NO_ENCONTRADA`, 409 `ACTIVIDAD_NO_PUBLICABLE` (no es un borrador o ya ha empezado), 503 |
 | POST | `/actividades/{id}/cancelar` | su organizador | Cancela y avisa a inscritos y a la lista de espera | CU-10 | 200, 409 |
 | POST | `/usuarios` | todos | Alta de usuario simulada (S-3) | — | 201, 409 (email repetido) |
 | GET | `/usuarios` | admin | Lista usuarios y roles | CU-12 | 200, 403 |
@@ -95,6 +95,6 @@ No atiende peticiones de usuarios, salvo una consulta para ver los avisos simula
 | GET | `/notificaciones` | todos | Avisos del usuario que hace la petición (confirmación, oferta, caducidad…) | CU-S4 | 200 |
 
 ## Comunicación interna
-- Catálogo → reservas: eventos `actividad.publicada`, `actividad.modificada` y `actividad.cancelada`, por RabbitMQ.
+- Catálogo → reservas: eventos `actividad.publicada`, `actividad.modificada` y `actividad.cancelada`, por RabbitMQ. Si RabbitMQ no confirma `actividad.publicada`, la actividad sigue en borrador.
 - Reservas → notificaciones: eventos `inscripcion.confirmada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ.
 - Antes de reducir el aforo, catálogo pide a reservas, a través del API Gateway, que bloquee las nuevas reservas y le devuelva las plazas ocupadas. Si el cambio es válido, reservas actualiza su aforo y quita el bloqueo al recibir `actividad.modificada`.

@@ -23,3 +23,25 @@ async def create_activity(
         activity | {"organizador_id": organizer_id},
     )
     return await cursor.fetchone()
+
+
+async def lock_activity(
+    connection: AsyncConnection, activity_id: UUID
+) -> dict | None:
+    cursor = connection.cursor(row_factory=dict_row)
+    await cursor.execute(
+        "SELECT * FROM actividades WHERE id = %s FOR UPDATE", [activity_id]
+    )
+    return await cursor.fetchone()
+
+
+async def mark_as_published(
+    connection: AsyncConnection, activity_id: UUID
+) -> dict:
+    cursor = connection.cursor(row_factory=dict_row)
+    await cursor.execute(
+        "UPDATE actividades SET estado = 'PUBLICADA' WHERE id = %s"
+        " RETURNING *",
+        [activity_id],
+    )
+    return await cursor.fetchone()

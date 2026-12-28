@@ -1,8 +1,12 @@
 from datetime import datetime
 
 
-def can_create_activities(role: str) -> bool:
+def can_manage_activities(role: str) -> bool:
     return role == "ORGANIZADOR"
+
+
+def can_be_published(status: str, start: datetime, now: datetime) -> bool:
+    return status == "BORRADOR" and start > now
 
 
 def find_date_problems(

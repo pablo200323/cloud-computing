@@ -1,3 +1,5 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -7,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.main import app, settings
 
 ORGANIZER_ID = "00000000-0000-0000-0000-000000000002"
+OTHER_ORGANIZER_ID = "00000000-0000-0000-0000-000000000003"
 PARTICIPANT_ID = "00000000-0000-0000-0000-000000000004"
 UNKNOWN_ID = "00000000-0000-0000-0000-000000000009"
 URL = "/api/v1/actividades"
@@ -130,3 +133,95 @@ def test_an_unknown_route_uses_the_common_error_format(client):
             "mensaje": "La ruta no existe",
         }
     }
+
+
+def create_draft(client):
+    response = client.post(
+        URL, json=new_activity(), headers={"X-Usuario-Id": ORGANIZER_ID}
+    )
+    return response.json()
+
+
+def publish(client, activity_id, user_id=ORGANIZER_ID):
+    return client.post(
+        f"{URL}/{activity_id}/publicar", headers={"X-Usuario-Id": user_id}
+    )
+
+
+def status_of(database_url, activity_id):
+    with psycopg.connect(database_url) as connection:
+        return connection.execute(
+            "SELECT estado FROM actividades WHERE id = %s", [activity_id]
+        ).fetchone()[0]
+
+
+def test_publishing_sends_the_event(client, catalog_database, event_queue):
+    draft = create_draft(client)
+
+    response = publish(client, draft["id"])
+
+    assert response.status_code == 200
+    assert response.json() == draft | {"estado": "PUBLICADA"}
+    assert status_of(catalog_database, draft["id"]) == "PUBLICADA"
+    [event] = event_queue()
+    assert json.loads(event) == {
+        "id": draft["id"],
+        "organizador_id": ORGANIZER_ID,
+        "titulo": "Taller de escalada",
+        "aforo": 30,
+        "inicio": draft["inicio"],
+        "apertura_inscripcion": draft["apertura_inscripcion"],
+        "cierre_inscripcion": draft["cierre_inscripcion"],
+    }
+
+
+def test_only_its_organizer_can_publish(client, catalog_database, event_queue):
+    draft = create_draft(client)
+
+    response = publish(client, draft["id"], user_id=OTHER_ORGANIZER_ID)
+
+    assert response.status_code == 403
+    assert status_of(catalog_database, draft["id"]) == "BORRADOR"
+    assert event_queue() == []
+
+
+def test_an_unknown_activity_is_404(client):
+    response = publish(client, UNKNOWN_ID)
+
+    assert response.status_code == 404
+    assert response.json()["error"]["codigo"] == "ACTIVIDAD_NO_ENCONTRADA"
+
+
+def test_two_requests_at_once_publish_only_once(client, event_queue):
+    draft = create_draft(client)
+
+    with ThreadPoolExecutor() as executor:
+        responses = executor.map(
+            lambda _: publish(client, draft["id"]), range(2)
+        )
+
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    assert len(event_queue()) == 1
+
+
+def test_stays_a_draft_when_nobody_can_receive_the_event(
+    client, catalog_database, no_queues
+):
+    draft = create_draft(client)
+
+    response = publish(client, draft["id"])
+
+    assert response.status_code == 503
+    assert response.json()["error"]["codigo"] == "EVENTOS_NO_DISPONIBLES"
+    assert status_of(catalog_database, draft["id"]) == "BORRADOR"
+
+
+def test_stays_a_draft_when_rabbitmq_is_down(client, catalog_database):
+    draft = create_draft(client)
+    # Nothing listens on port 1, so the connection is refused
+    app.state.rabbitmq_url = "amqp://user:pass@localhost:1/"
+
+    response = publish(client, draft["id"])
+
+    assert response.status_code == 503
+    assert status_of(catalog_database, draft["id"]) == "BORRADOR"

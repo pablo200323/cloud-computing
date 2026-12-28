@@ -50,6 +50,16 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-management
+        ports:
+          - 5672:5672
+        options: >-
+          --user rabbitmq
+          --health-cmd "rabbitmq-diagnostics -q check_running"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -59,6 +69,7 @@ jobs:
       - run: uv run pytest -v
         env:
           DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+          RABBITMQ_URL: amqp://guest:guest@localhost:5672/
 
   image:
     needs: [lint, test]

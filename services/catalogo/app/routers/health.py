@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 
 from app.database import check_database
 from app.errors import ApiError
+from app.events import check_rabbitmq
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -21,4 +22,5 @@ async def health(request: Request):
             "BD_NO_DISPONIBLE",
             "No se puede conectar con la base de datos",
         )
+    await check_rabbitmq(request.app.state.rabbitmq_url)
     return {"estado": "ok"}

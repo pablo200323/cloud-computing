@@ -12,6 +12,7 @@ settings = Settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.rabbitmq_url = settings.rabbitmq_url
     app.state.pool = create_pool(settings.database_url)
     # Don't wait for the database, so the service can start before it
     await app.state.pool.open(wait=False)
