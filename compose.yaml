@@ -56,12 +56,27 @@ services:
       timeout: 10s
       retries: 10
 
+  # Creates or updates the tables and stops
+  catalogo-migrate:
+    build: services/catalogo
+    command: ["python", "-m", "app.migrate"]
+    environment:
+      DATABASE_URL: postgresql://catalogo:${CATALOGO_DB_PASSWORD:?}@postgres:5432/catalogo
+    networks:
+      - private
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   catalogo:
     build: services/catalogo
     environment:
       DATABASE_URL: postgresql://catalogo:${CATALOGO_DB_PASSWORD:?}@postgres:5432/catalogo
     networks:
       - private
+    depends_on:
+      catalogo-migrate:
+        condition: service_completed_successfully
     healthcheck:
       # The slim image has no curl
       test:
