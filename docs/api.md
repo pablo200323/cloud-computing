@@ -4,19 +4,20 @@
 - **API REST**: una forma de exponer un servicio por HTTP en la que cada cosa es un **recurso** con su URL (`/actividades/42`) y se manipula con los **verbos HTTP**.
 - **Verbos**: `GET` lee sin modificar nada, `POST` crea o lanza una acción, `PATCH` modifica una parte, `PUT` sustituye entero y `DELETE` elimina o cancela.
 - **Payload**: el cuerpo JSON que se envía o se recibe.
-- **Código de estado**: un número que resume el resultado. `200` OK, `201` creado, `202` aceptado (se procesa después), `204` sin contenido, `403` sin permiso, `404` no existe, `409` conflicto con el estado actual, `410` ya no existe (caducado), `422` datos mal formados (es el que devuelve FastAPI al validar), `423` bloqueado temporalmente y `503` servicio no disponible.
+- **Código de estado**: un número que resume el resultado. `200` OK, `201` creado, `202` aceptado (se procesa después), `204` sin contenido, `401` usuario no identificado, `403` sin permiso, `404` no existe, `409` conflicto con el estado actual, `410` ya no existe (caducado), `422` datos mal formados (es el que devuelve FastAPI al validar), `423` bloqueado temporalmente y `503` servicio no disponible.
 - **Parámetro de ruta / de consulta**: `/actividades/{id}` frente a `/actividades?categoria=deporte`.
 - **OpenAPI**: un estándar para describir una API en un fichero. FastAPI lo genera automáticamente y ofrece una página de pruebas en `/docs`.
 
 ## Convenciones
 - Prefijo de versión `/api/v1`, para poder publicar una `v2` sin romper a quien use la `v1`.
-- **Identidad simulada (S-3)**: la cabecera `X-Usuario-Id: <uuid>` indica quién hace la petición. Cada servicio comprueba el rol cuando hace falta.
+- **Identidad simulada (S-3)**: la cabecera `X-Usuario-Id: <uuid>` indica quién hace la petición. Cada servicio comprueba el rol cuando hace falta. Si falta la cabecera o no corresponde a ningún usuario, la respuesta es `401` con `USUARIO_NO_IDENTIFICADO`; si el usuario no tiene el rol necesario, `403` con `SIN_PERMISO`.
 - Formato de error común:
   ```json
   { "error": { "codigo": "SIN_PLAZAS", "mensaje": "No quedan plazas libres en esta actividad" } }
   ```
+- Otros códigos comunes: `422` con `DATOS_NO_VALIDOS`, cuyo mensaje indica qué campos fallan, y `503` con `BD_NO_DISPONIBLE` si no se puede conectar con la base de datos.
 - El API Gateway usa el mismo formato en sus propios errores: `404` con `RUTA_NO_ENCONTRADA` si la ruta no corresponde a ningún servicio y `503` con `SERVICIO_NO_DISPONIBLE` si el servicio no responde.
-- Fechas en ISO 8601 con zona horaria, por ejemplo `2027-02-10T18:00:00+01:00`.
+- Fechas en ISO 8601 con zona horaria, por ejemplo `2027-02-10T18:00:00+01:00`. Las respuestas las devuelven en UTC (`2027-02-10T17:00:00Z`), que es el mismo instante.
 - Todos los servicios exponen `GET /health`, que comprueba la conexión con sus dependencias (PostgreSQL y RabbitMQ, según el servicio) (el hito 5 exige un endpoint `/health` o `/healthz` que valide la conectividad con la base de datos o los servicios dependientes). Devuelve `200` con `{ "estado": "ok" }` o, si falla la base de datos, `503` con el código de error `BD_NO_DISPONIBLE`.
 - El usuario que hace la petición nunca aparece en las rutas ni en los cuerpos: se toma de `X-Usuario-Id`. El `{id}` de cada ruta es siempre el del recurso (actividad, inscripción u oferta).
 
@@ -26,7 +27,7 @@
 |---|---|---|---|---|---|
 | GET | `/actividades` | todos | Lista las actividades publicadas (filtros `categoria`, `desde`, `hasta`) | CU-01 | 200 |
 | GET | `/actividades/{id}` | todos | Detalle de una actividad | CU-01 | 200, 404 |
-| POST | `/actividades` | organizador | Crea una actividad en estado `BORRADOR` | CU-09 | 201, 403, 422 |
+| POST | `/actividades` | organizador | Crea una actividad en estado `BORRADOR` | CU-09 | 201, 401, 403, 422 (datos incoherentes o inicio en el pasado) |
 | PATCH | `/actividades/{id}` | su organizador | Modifica datos o aforo | CU-10 | 200, 403, 409 (aforo menor que las plazas ocupadas, S-5), 503 (reservas no responde) |
 | POST | `/actividades/{id}/publicar` | su organizador | Pasa de `BORRADOR` a `PUBLICADA` | CU-09 | 200, 409 |
 | POST | `/actividades/{id}/cancelar` | su organizador | Cancela y avisa a inscritos y a la lista de espera | CU-10 | 200, 409 |
