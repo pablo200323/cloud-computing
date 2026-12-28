@@ -28,12 +28,14 @@
 | GET | `/actividades` | todos | Lista las actividades publicadas (filtros `categoria`, `desde` y `hasta`; las fechas se comparan con el inicio) | CU-01 | 200, 422 |
 | GET | `/actividades/{id}` | todos | Detalle de una actividad publicada | CU-01 | 200, 404 `ACTIVIDAD_NO_ENCONTRADA` |
 | POST | `/actividades` | organizador | Crea una actividad en estado `BORRADOR` | CU-09 | 201, 401, 403, 422 (datos incoherentes o inicio en el pasado) |
+| GET | `/mis-actividades` | organizador | Sus actividades en cualquier estado, también los borradores | CU-09 | 200, 401, 403 |
 | PATCH | `/actividades/{id}` | su organizador | Modifica datos o aforo | CU-10 | 200, 403, 409 (aforo menor que las plazas ocupadas, S-5), 503 (reservas no responde) |
 | POST | `/actividades/{id}/publicar` | su organizador | Pasa de `BORRADOR` a `PUBLICADA` | CU-09 | 200, 401, 403, 404 `ACTIVIDAD_NO_ENCONTRADA`, 409 `ACTIVIDAD_NO_PUBLICABLE` (no es un borrador o ya ha empezado), 503 |
 | POST | `/actividades/{id}/cancelar` | su organizador | Cancela y avisa a inscritos y a la lista de espera | CU-10 | 200, 409 |
+| POST | `/sesiones` | todos | Inicio de sesión simulado (S-3): recibe el `email` y devuelve el usuario con su rol | — | 200, 401 `USUARIO_NO_IDENTIFICADO`, 422 |
 | POST | `/usuarios` | todos | Alta de usuario simulada (S-3) | — | 201, 409 (email repetido) |
-| GET | `/usuarios` | admin | Lista usuarios y roles | CU-12 | 200, 403 |
-| PATCH | `/usuarios/{id}/rol` | admin | Cambia el rol | CU-12 | 200, 403, 404 |
+| GET | `/usuarios` | admin | Lista usuarios y roles | CU-12 | 200, 401, 403 |
+| PATCH | `/usuarios/{id}/rol` | admin | Da o quita el rol de organizador, según el campo `rol` | CU-12 | 200, 401, 403, 404 `USUARIO_NO_ENCONTRADO`, 409 `ROL_NO_MODIFICABLE` (es administrador), 422 |
 
 `publicar` y `cancelar` son **acciones** y no simples cambios de un campo, porque desencadenan efectos (avisos, ofertas…). Por eso se modelan como `POST` sobre una subruta.
 
@@ -67,7 +69,7 @@
 | POST | `/actividades/{id}/lista-espera` | participante | Se apunta a la lista de espera | CU-05 | 201, 409 (ya inscrito o ya en la lista) |
 | POST | `/lista-espera/{id}/aceptar` | su participante | Acepta la oferta y queda inscrito | CU-06 | 201, 410 `OFERTA_CADUCADA` |
 | POST | `/lista-espera/{id}/rechazar` | su participante | Rechaza la oferta, que pasa al siguiente | CU-06 | 204, 410 |
-| GET | `/inscripciones` | participante | Inscripciones, entradas en listas de espera y ofertas pendientes del usuario que hace la petición | CU-08 | 200, 401 |
+| GET | `/inscripciones` | participante | Retenciones vigentes, inscripciones, entradas en listas de espera y ofertas pendientes del usuario que hace la petición | CU-08 | 200, 401 |
 | GET | `/actividades/{id}/inscripciones` | su organizador | Lista de inscritos | CU-11 | 200, 403 |
 | GET | `/actividades/{id}/lista-espera` | su organizador | Lista de espera en orden | CU-11 | 200, 403 |
 | GET / PUT | `/configuracion` | admin | Lee o cambia los parámetros | CU-13 | 200, 403, 422 |
@@ -82,9 +84,12 @@
 { "id": "…", "actividad_id": "…", "estado": "CONFIRMADA", "origen": "DIRECTA", "confirmada_en": "2027-02-01T09:05:31Z" }
 ```
 
-**Ejemplo de respuesta de `GET /api/v1/inscripciones`** (por fecha de inicio de la actividad)
+**Ejemplo de respuesta de `GET /api/v1/inscripciones`** (las inscripciones, por fecha de inicio de la actividad)
 ```json
 {
+  "retenciones": [
+    { "actividad_id": "…", "titulo": "Vela", "inicio": "2027-02-12T09:00:00Z", "expira_en": "2027-02-01T09:10:00Z" }
+  ],
   "inscripciones": [
     { "id": "…", "actividad_id": "…", "titulo": "Taller de escalada", "inicio": "2027-02-10T17:00:00Z", "estado": "CONFIRMADA", "confirmada_en": "2027-02-01T09:05:31Z" }
   ]

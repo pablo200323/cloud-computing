@@ -323,3 +323,41 @@ def test_hides_activities_that_are_not_published(
 
     assert response.status_code == 404
     assert response.json()["error"]["codigo"] == "ACTIVIDAD_NO_ENCONTRADA"
+
+
+def test_an_organizer_sees_only_their_activities_with_drafts(
+    client, catalog_database
+):
+    for organizer, title in [
+        (ORGANIZER_ID, "Borrador"),
+        (ORGANIZER_ID, "Publicada"),
+        (OTHER_ORGANIZER_ID, "Ajena"),
+    ]:
+        client.post(
+            URL,
+            json=new_activity(titulo=title),
+            headers={"X-Usuario-Id": organizer},
+        )
+    with psycopg.connect(catalog_database) as connection:
+        connection.execute(
+            "UPDATE actividades SET estado = 'PUBLICADA'"
+            " WHERE titulo = 'Publicada'"
+        )
+
+    response = client.get(
+        "/api/v1/mis-actividades", headers={"X-Usuario-Id": ORGANIZER_ID}
+    )
+
+    assert response.status_code == 200
+    assert [(item["titulo"], item["estado"]) for item in response.json()] == [
+        ("Borrador", "BORRADOR"),
+        ("Publicada", "PUBLICADA"),
+    ]
+
+
+def test_a_participant_has_no_activities_of_their_own(client):
+    response = client.get(
+        "/api/v1/mis-actividades", headers={"X-Usuario-Id": PARTICIPANT_ID}
+    )
+
+    assert response.status_code == 403
