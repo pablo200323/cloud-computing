@@ -314,11 +314,12 @@ def test_confirming_sends_a_notice(
             client.post(HOLDS_URL, headers=USER)
             client.post(REGISTRATIONS_URL, headers=USER)
 
-    assert capture_event("inscripcion.confirmada", confirm) == {
-        "actividad_id": ACTIVITY_ID,
-        "usuario_id": USER["X-Usuario-Id"],
-        "titulo": "Taller",
-    }
+    event = capture_event("inscripcion.confirmada", confirm)
+
+    assert event["actividad_id"] == ACTIVITY_ID
+    assert event["usuario_id"] == USER["X-Usuario-Id"]
+    assert event["titulo"] == "Taller"
+    assert {"id", "fecha"} <= event.keys()
 
 
 def test_confirming_works_when_rabbitmq_is_down(

@@ -64,11 +64,12 @@ def test_an_expired_hold_sends_a_notice(
     def release():
         asyncio.run(run_round(bookings_database, Settings().rabbitmq_url))
 
-    assert capture_event("retencion.caducada", release) == {
-        "actividad_id": ACTIVITY_ID,
-        "usuario_id": ANA,
-        "titulo": "Taller",
-    }
+    event = capture_event("retencion.caducada", release)
+
+    assert event["actividad_id"] == ACTIVITY_ID
+    assert event["usuario_id"] == ANA
+    assert event["titulo"] == "Taller"
+    assert {"id", "fecha"} <= event.keys()
 
 
 def test_places_are_released_when_rabbitmq_is_down(

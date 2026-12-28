@@ -134,12 +134,27 @@ services:
       reservas-migrate:
         condition: service_completed_successfully
 
-  notificaciones:
+  notificaciones-migrate:
     build: services/notificaciones
+    command: ["python", "-m", "app.migrate"]
     environment:
       DATABASE_URL: postgresql://notificaciones:${NOTIFICACIONES_DB_PASSWORD:?}@postgres:5432/notificaciones
     networks:
       - private
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  notificaciones:
+    build: services/notificaciones
+    environment:
+      DATABASE_URL: postgresql://notificaciones:${NOTIFICACIONES_DB_PASSWORD:?}@postgres:5432/notificaciones
+      RABBITMQ_URL: amqp://app:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+    networks:
+      - private
+    depends_on:
+      notificaciones-migrate:
+        condition: service_completed_successfully
     healthcheck:
       # The slim image has no curl
       test:

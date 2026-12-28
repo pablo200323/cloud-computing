@@ -2,25 +2,17 @@ import asyncio
 import logging
 import signal
 from contextlib import suppress
-from uuid import UUID
 
 from psycopg_pool import AsyncConnectionPool
-from pydantic import BaseModel
 
 from app.config import Settings
 from app.database import create_pool
-from app.events import publish
+from app.events import UserEvent, publish
 from app.repositories.holds import release_expired
 
 SECONDS_BETWEEN_ROUNDS = 5
 
 logger = logging.getLogger(__name__)
-
-
-class HoldExpired(BaseModel):
-    actividad_id: UUID
-    usuario_id: UUID
-    titulo: str
 
 
 async def release_and_notify(
@@ -31,7 +23,7 @@ async def release_and_notify(
     # After the commit: losing a notice is better than blocking a place
     if expired:
         bodies = [
-            HoldExpired(**hold).model_dump_json().encode() for hold in expired
+            UserEvent(**hold).model_dump_json().encode() for hold in expired
         ]
         await publish(rabbitmq_url, "retencion.caducada", bodies)
 

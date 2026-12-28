@@ -7,7 +7,7 @@ from app.config import Settings
 from app.database import create_pool
 from app.errors import register_error_handlers
 from app.events import consume
-from app.routers import activities, health
+from app.routers import activities, health, registrations
 
 settings = Settings()
 
@@ -38,3 +38,4 @@ app = FastAPI(
 register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(activities.router)
+app.include_router(registrations.router)

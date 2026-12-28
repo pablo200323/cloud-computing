@@ -31,3 +31,19 @@ async def create_registration(
         [activity_id, user_id],
     )
     return await cursor.fetchone()
+
+
+async def list_confirmed(
+    connection: AsyncConnection, user_id: UUID
+) -> list[dict]:
+    cursor = connection.cursor(row_factory=dict_row)
+    await cursor.execute(
+        """
+        SELECT id, actividad_id, titulo, inicio, estado, confirmada_en
+        FROM inscripciones JOIN cupos USING (actividad_id)
+        WHERE usuario_id = %s AND estado = 'CONFIRMADA'
+        ORDER BY inicio, id
+        """,
+        [user_id],
+    )
+    return await cursor.fetchall()

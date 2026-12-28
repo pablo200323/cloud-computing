@@ -1,13 +1,14 @@
 import asyncio
 import logging
-from uuid import UUID
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
 import aio_pika
 import psycopg
 from aio_pika.abc import AbstractIncomingMessage
 from aio_pika.exceptions import AMQPError
 from psycopg_pool import AsyncConnectionPool
-from pydantic import AwareDatetime, BaseModel, ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from app.repositories.quotas import create_quota
 
@@ -29,6 +30,15 @@ class ActivityPublished(BaseModel):
     inicio: AwareDatetime
     apertura_inscripcion: AwareDatetime
     cierre_inscripcion: AwareDatetime
+
+
+class UserEvent(BaseModel):
+    # RabbitMQ can deliver it twice, and the id shows that it is the same one
+    id: UUID = Field(default_factory=uuid4)
+    fecha: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    actividad_id: UUID
+    usuario_id: UUID
+    titulo: str
 
 
 async def check_rabbitmq(rabbitmq_url: str) -> None:
