@@ -59,3 +59,18 @@ async def take_place(
     )
     row = await cursor.fetchone()
     return row[0] if row else None
+
+
+async def count_confirmed(
+    connection: AsyncConnection, activity_id: UUID
+) -> str:
+    # The database rejects this if it would go over the capacity
+    cursor = await connection.execute(
+        """
+        UPDATE cupos SET confirmadas = confirmadas + 1
+        WHERE actividad_id = %s
+        RETURNING titulo
+        """,
+        [activity_id],
+    )
+    return (await cursor.fetchone())[0]

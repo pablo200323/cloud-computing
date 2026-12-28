@@ -1,4 +1,5 @@
 import asyncio
+import json
 from uuid import uuid4
 
 import aio_pika
@@ -79,3 +80,24 @@ def add_quota(bookings_database):
             )
 
     return add
+
+
+@pytest.fixture
+def capture_event():
+    def capture(event, action):
+        async def run():
+            url = Settings().rabbitmq_url
+            async with await aio_pika.connect(url) as connection:
+                channel = await connection.channel()
+                exchange = await channel.declare_exchange(
+                    EXCHANGE, aio_pika.ExchangeType.TOPIC, durable=True
+                )
+                queue = await channel.declare_queue(exclusive=True)
+                await queue.bind(exchange, event)
+                await asyncio.to_thread(action)
+                message = await queue.get(no_ack=True, timeout=5)
+                return json.loads(message.body)
+
+        return asyncio.run(run())
+
+    return capture
