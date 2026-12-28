@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from psycopg import AsyncConnection
 
 
@@ -16,3 +18,14 @@ async def create_quota(connection: AsyncConnection, activity: dict) -> None:
         """,
         activity,
     )
+
+
+async def get_free_places(
+    connection: AsyncConnection, activity_id: UUID
+) -> int | None:
+    cursor = await connection.execute(
+        "SELECT plazas_libres FROM cupos WHERE actividad_id = %s",
+        [activity_id],
+    )
+    row = await cursor.fetchone()
+    return row[0] if row else None

@@ -7,7 +7,7 @@ from app.config import Settings
 from app.database import create_pool
 from app.errors import register_error_handlers
 from app.events import consume
-from app.routers import health
+from app.routers import activities, health
 
 settings = Settings()
 
@@ -28,6 +28,13 @@ async def lifespan(app: FastAPI):
     await app.state.pool.close()
 
 
-app = FastAPI(title="Reservas", lifespan=lifespan)
+app = FastAPI(
+    title="Reservas",
+    lifespan=lifespan,
+    docs_url="/api/v1/reservas/docs",
+    openapi_url="/api/v1/reservas/openapi.json",
+    redoc_url=None,
+)
 register_error_handlers(app)
 app.include_router(health.router)
+app.include_router(activities.router)

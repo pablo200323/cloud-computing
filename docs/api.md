@@ -17,7 +17,7 @@
   ```
 - Otros códigos comunes: `422` con `DATOS_NO_VALIDOS`, cuyo mensaje indica qué campos fallan, y `503` con `BD_NO_DISPONIBLE` o `EVENTOS_NO_DISPONIBLES` si no se puede conectar con la base de datos o con RabbitMQ.
 - El API Gateway usa el mismo formato en sus propios errores: `404` con `RUTA_NO_ENCONTRADA` si la ruta no corresponde a ningún servicio y `503` con `SERVICIO_NO_DISPONIBLE` si el servicio no responde.
-- Fechas en ISO 8601 con zona horaria, por ejemplo `2027-02-10T18:00:00+01:00`. Las respuestas las devuelven en UTC (`2027-02-10T17:00:00Z`), que es el mismo instante.
+- Fechas en ISO 8601 con zona horaria, por ejemplo `2027-02-10T18:00:00+01:00`. Las respuestas las devuelven en UTC (`2027-02-10T17:00:00Z`), que es el mismo instante. En los filtros de la URL, el `+` se escribe `%2B`.
 - Todos los servicios exponen `GET /health`, que comprueba la conexión con sus dependencias (PostgreSQL y RabbitMQ, según el servicio) (el hito 5 exige un endpoint `/health` o `/healthz` que valide la conectividad con la base de datos o los servicios dependientes). Devuelve `200` con `{ "estado": "ok" }` o, si falla una dependencia, `503` con el código de error `BD_NO_DISPONIBLE` o `EVENTOS_NO_DISPONIBLES`.
 - El usuario que hace la petición nunca aparece en las rutas ni en los cuerpos: se toma de `X-Usuario-Id`. El `{id}` de cada ruta es siempre el del recurso (actividad, inscripción u oferta).
 
@@ -25,8 +25,8 @@
 
 | Verbo | Ruta | Quién | Qué hace | CU | Respuestas |
 |---|---|---|---|---|---|
-| GET | `/actividades` | todos | Lista las actividades publicadas (filtros `categoria`, `desde`, `hasta`) | CU-01 | 200 |
-| GET | `/actividades/{id}` | todos | Detalle de una actividad | CU-01 | 200, 404 |
+| GET | `/actividades` | todos | Lista las actividades publicadas (filtros `categoria`, `desde` y `hasta`; las fechas se comparan con el inicio) | CU-01 | 200, 422 |
+| GET | `/actividades/{id}` | todos | Detalle de una actividad publicada | CU-01 | 200, 404 `ACTIVIDAD_NO_ENCONTRADA` |
 | POST | `/actividades` | organizador | Crea una actividad en estado `BORRADOR` | CU-09 | 201, 401, 403, 422 (datos incoherentes o inicio en el pasado) |
 | PATCH | `/actividades/{id}` | su organizador | Modifica datos o aforo | CU-10 | 200, 403, 409 (aforo menor que las plazas ocupadas, S-5), 503 (reservas no responde) |
 | POST | `/actividades/{id}/publicar` | su organizador | Pasa de `BORRADOR` a `PUBLICADA` | CU-09 | 200, 401, 403, 404 `ACTIVIDAD_NO_ENCONTRADA`, 409 `ACTIVIDAD_NO_PUBLICABLE` (no es un borrador o ya ha empezado), 503 |
@@ -57,7 +57,7 @@
 
 | Verbo | Ruta | Quién | Qué hace | CU | Respuestas |
 |---|---|---|---|---|---|
-| GET | `/actividades/{id}/disponibilidad` | todos | Plazas libres y si la cola está activa | CU-01 | 200, 404 |
+| GET | `/actividades/{id}/disponibilidad` | todos | Plazas libres y si la cola está activa | CU-01 | 200, 404 `ACTIVIDAD_NO_ENCONTRADA` |
 | PUT | `/actividades/{id}/bloqueo` | catálogo, en nombre de su organizador | Bloquea o desbloquea las nuevas reservas, según el campo `bloqueado`, y devuelve las plazas ocupadas. El bloqueo caduca a los 30 s | CU-10 | 200, 403, 404 |
 | POST | `/actividades/{id}/cola` | participante | Entra en la cola (si ya estaba, conserva su posición) | CU-02 | 202, 409 (cola no activa) |
 | GET | `/actividades/{id}/cola` | participante | Información de la cola para quien llama (`X-Usuario-Id`): su posición y, si lo tiene, su turno y cuándo vence | CU-02 | 200, 404 (no está en la cola) |
