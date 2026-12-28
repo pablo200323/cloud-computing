@@ -10,7 +10,7 @@
 
 ## Convenciones
 - Prefijo de versión `/api/v1`, para poder publicar una `v2` sin romper a quien use la `v1`.
-- **Identidad simulada (S-3)**: la cabecera `X-Usuario-Id: <uuid>` indica quién hace la petición. Cada servicio comprueba el rol cuando hace falta. Si falta la cabecera o no corresponde a ningún usuario, la respuesta es `401` con `USUARIO_NO_IDENTIFICADO`; si el usuario no tiene el rol necesario, `403` con `SIN_PERMISO`.
+- **Identidad simulada (S-3)**: la cabecera `X-Usuario-Id: <uuid>` indica quién hace la petición. Cada servicio comprueba el rol cuando hace falta. Si falta la cabecera o no corresponde a ningún usuario, la respuesta es `401` con `USUARIO_NO_IDENTIFICADO`; si el usuario no tiene el rol necesario, `403` con `SIN_PERMISO`. Los usuarios y sus roles están en catálogo, así que reservas solo comprueba que la cabecera sea un UUID, no que el usuario exista ni que sea participante.
 - Formato de error común:
   ```json
   { "error": { "codigo": "SIN_PLAZAS", "mensaje": "No quedan plazas libres en esta actividad" } }
@@ -61,7 +61,7 @@
 | PUT | `/actividades/{id}/bloqueo` | catálogo, en nombre de su organizador | Bloquea o desbloquea las nuevas reservas, según el campo `bloqueado`, y devuelve las plazas ocupadas. El bloqueo caduca a los 30 s | CU-10 | 200, 403, 404 |
 | POST | `/actividades/{id}/cola` | participante | Entra en la cola (si ya estaba, conserva su posición) | CU-02 | 202, 409 (cola no activa) |
 | GET | `/actividades/{id}/cola` | participante | Información de la cola para quien llama (`X-Usuario-Id`): su posición y, si lo tiene, su turno y cuándo vence | CU-02 | 200, 404 (no está en la cola) |
-| POST | `/actividades/{id}/retenciones` | participante | Retiene una plaza durante 10 min | CU-03 | 201, 403 (cola activa y sin turno), 409 `SIN_PLAZAS` o `YA_TIENE_PLAZA`, 423 `ACTIVIDAD_BLOQUEADA` |
+| POST | `/actividades/{id}/retenciones` | participante | Retiene una plaza durante 10 min | CU-03 | 201, 401, 403 (cola activa y sin turno), 404 `ACTIVIDAD_NO_ENCONTRADA`, 409 `SIN_PLAZAS`, `YA_TIENE_PLAZA` o `INSCRIPCION_CERRADA` (fuera del plazo de inscripción), 423 `ACTIVIDAD_BLOQUEADA` |
 | POST | `/actividades/{id}/inscripciones` | participante | Confirma su retención | CU-04 | 201, 410 `RETENCION_CADUCADA` |
 | DELETE | `/inscripciones/{id}` | su participante | Cancela (la fila se queda como `CANCELADA`) y lanza una oferta al primero de la lista | CU-07 | 204, 403, 409 (actividad empezada, S-5) |
 | POST | `/actividades/{id}/lista-espera` | participante | Se apunta a la lista de espera | CU-05 | 201, 409 (ya inscrito o ya en la lista) |
@@ -74,7 +74,7 @@
 
 **Ejemplo: `POST /api/v1/actividades/{id}/retenciones`** (sin cuerpo)
 ```json
-{ "actividad_id": "…", "expira_en": "2027-02-01T10:10:00+01:00", "plazas_restantes": 7 }
+{ "actividad_id": "…", "expira_en": "2027-02-01T09:10:00Z", "plazas_restantes": 7 }
 ```
 
 **Ejemplo: `POST /api/v1/actividades/{id}/inscripciones`** (sin cuerpo; confirma la retención de quien llama)
@@ -96,5 +96,5 @@ No atiende peticiones de usuarios, salvo una consulta para ver los avisos simula
 
 ## Comunicación interna
 - Catálogo → reservas: eventos `actividad.publicada`, `actividad.modificada` y `actividad.cancelada`, por RabbitMQ. Si RabbitMQ no confirma `actividad.publicada`, la actividad sigue en borrador.
-- Reservas → notificaciones: eventos `inscripcion.confirmada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ.
+- Reservas → notificaciones: eventos `inscripcion.confirmada`, `retencion.caducada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ. Si RabbitMQ no responde, la plaza de una retención caducada se libera igualmente y ese aviso se pierde.
 - Antes de reducir el aforo, catálogo pide a reservas, a través del API Gateway, que bloquee las nuevas reservas y le devuelva las plazas ocupadas. Si el cambio es válido, reservas actualiza su aforo y quita el bloqueo al recibir `actividad.modificada`.

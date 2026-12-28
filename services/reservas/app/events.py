@@ -40,6 +40,29 @@ async def check_rabbitmq(rabbitmq_url: str) -> None:
         raise EventsUnavailable(repr(error)) from error
 
 
+async def publish(rabbitmq_url: str, event: str, bodies: list[bytes]) -> None:
+    try:
+        async with await aio_pika.connect(
+            rabbitmq_url, timeout=3
+        ) as connection:
+            channel = await connection.channel()
+            exchange = await channel.declare_exchange(
+                EXCHANGE, aio_pika.ExchangeType.TOPIC, durable=True
+            )
+            for body in bodies:
+                message = aio_pika.Message(
+                    body,
+                    content_type="application/json",
+                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+                )
+                # These are only notices, so it's fine if nobody listens
+                await exchange.publish(
+                    message, routing_key=event, mandatory=False, timeout=3
+                )
+    except (AMQPError, OSError) as error:
+        raise EventsUnavailable(repr(error)) from error
+
+
 async def consume(rabbitmq_url: str, pool: AsyncConnectionPool) -> None:
     while True:
         try:

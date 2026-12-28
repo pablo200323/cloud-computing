@@ -121,6 +121,19 @@ services:
       timeout: 3s
       retries: 10
 
+  # Same image as reservas. Keep a single replica
+  reservas-reloj:
+    build: services/reservas
+    command: ["python", "-m", "app.clock"]
+    environment:
+      DATABASE_URL: postgresql://reservas:${RESERVAS_DB_PASSWORD:?}@postgres:5432/reservas
+      RABBITMQ_URL: amqp://app:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/
+    networks:
+      - private
+    depends_on:
+      reservas-migrate:
+        condition: service_completed_successfully
+
   notificaciones:
     build: services/notificaciones
     environment:
