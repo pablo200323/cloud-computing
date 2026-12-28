@@ -79,3 +79,17 @@ async def get_published(
         [activity_id],
     )
     return await cursor.fetchone()
+
+
+async def list_by_organizer(
+    connection: AsyncConnection, organizer_id: UUID
+) -> list[dict]:
+    cursor = connection.cursor(row_factory=dict_row)
+    await cursor.execute(
+        """
+        SELECT * FROM actividades WHERE organizador_id = %s
+        ORDER BY inicio, id
+        """,
+        [organizer_id],
+    )
+    return await cursor.fetchall()

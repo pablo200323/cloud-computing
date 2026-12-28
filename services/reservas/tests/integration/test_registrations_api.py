@@ -50,3 +50,28 @@ def test_my_registrations_need_a_user(bookings_database):
         response = client.get(URL)
 
     assert response.status_code == 401
+
+
+def test_shows_only_my_holds_that_have_not_expired(
+    bookings_database, add_quota
+):
+    active = "00000000-0000-0000-0000-000000000101"
+    expired = "00000000-0000-0000-0000-000000000102"
+    add_quota(active, places=5)
+    add_quota(expired, places=5)
+    with psycopg.connect(bookings_database) as connection:
+        connection.cursor().executemany(
+            "INSERT INTO retenciones VALUES (%s, %s, now() + %s::interval)",
+            [
+                (active, ANA, "5 minutes"),
+                (active, LUIS, "5 minutes"),
+                (expired, ANA, "-1 minute"),
+            ],
+        )
+
+    with TestClient(app) as client:
+        response = client.get(URL, headers={"X-Usuario-Id": ANA})
+
+    holds = response.json()["retenciones"]
+    assert [item["actividad_id"] for item in holds] == [active]
+    assert holds[0]["titulo"] == "Taller"

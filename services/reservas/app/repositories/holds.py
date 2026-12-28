@@ -61,3 +61,19 @@ async def release_expired(connection: AsyncConnection) -> list[dict]:
         """
     )
     return await cursor.fetchall()
+
+
+async def list_active(
+    connection: AsyncConnection, user_id: UUID
+) -> list[dict]:
+    cursor = connection.cursor(row_factory=dict_row)
+    await cursor.execute(
+        """
+        SELECT actividad_id, titulo, inicio, expira_en
+        FROM retenciones JOIN cupos USING (actividad_id)
+        WHERE usuario_id = %s AND expira_en > now()
+        ORDER BY expira_en
+        """,
+        [user_id],
+    )
+    return await cursor.fetchall()
