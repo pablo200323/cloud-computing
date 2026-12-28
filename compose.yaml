@@ -33,6 +33,21 @@ services:
       timeout: 3s
       retries: 10
 
+  # Web page to look at the databases, only for local use
+  adminer:
+    image: adminer:5
+    profiles: [tools]
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:8081:8080"
+    networks:
+      - private
+      - management
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   rabbitmq:
     image: rabbitmq:4-management
     # As root, an early healthcheck can create files RabbitMQ can't read
