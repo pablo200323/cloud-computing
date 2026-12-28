@@ -10,7 +10,7 @@
 
 ## Convenciones
 - Prefijo de versión `/api/v1`, para poder publicar una `v2` sin romper a quien use la `v1`.
-- **Identidad simulada (S-3)**: la cabecera `X-Usuario-Id: <uuid>` indica quién hace la petición. Cada servicio comprueba el rol cuando hace falta. Si falta la cabecera o no corresponde a ningún usuario, la respuesta es `401` con `USUARIO_NO_IDENTIFICADO`; si el usuario no tiene el rol necesario, `403` con `SIN_PERMISO`. Los usuarios y sus roles están en catálogo, así que reservas solo comprueba que la cabecera sea un UUID, no que el usuario exista ni que sea participante.
+- **Identidad simulada (S-3)**: la cabecera `X-Usuario-Id: <uuid>` indica quién hace la petición. Cada servicio comprueba el rol cuando hace falta. Si falta la cabecera o no corresponde a ningún usuario, la respuesta es `401` con `USUARIO_NO_IDENTIFICADO`; si el usuario no tiene el rol necesario, `403` con `SIN_PERMISO`. Los usuarios y sus roles están en catálogo, así que reservas y notificaciones solo comprueban que la cabecera sea un UUID, no que el usuario exista ni que sea participante.
 - Formato de error común:
   ```json
   { "error": { "codigo": "SIN_PLAZAS", "mensaje": "No quedan plazas libres en esta actividad" } }
@@ -67,7 +67,7 @@
 | POST | `/actividades/{id}/lista-espera` | participante | Se apunta a la lista de espera | CU-05 | 201, 409 (ya inscrito o ya en la lista) |
 | POST | `/lista-espera/{id}/aceptar` | su participante | Acepta la oferta y queda inscrito | CU-06 | 201, 410 `OFERTA_CADUCADA` |
 | POST | `/lista-espera/{id}/rechazar` | su participante | Rechaza la oferta, que pasa al siguiente | CU-06 | 204, 410 |
-| GET | `/inscripciones` | participante | Inscripciones, entradas en listas de espera y ofertas pendientes del usuario que hace la petición | CU-08 | 200 |
+| GET | `/inscripciones` | participante | Inscripciones, entradas en listas de espera y ofertas pendientes del usuario que hace la petición | CU-08 | 200, 401 |
 | GET | `/actividades/{id}/inscripciones` | su organizador | Lista de inscritos | CU-11 | 200, 403 |
 | GET | `/actividades/{id}/lista-espera` | su organizador | Lista de espera en orden | CU-11 | 200, 403 |
 | GET / PUT | `/configuracion` | admin | Lee o cambia los parámetros | CU-13 | 200, 403, 422 |
@@ -82,6 +82,15 @@
 { "id": "…", "actividad_id": "…", "estado": "CONFIRMADA", "origen": "DIRECTA", "confirmada_en": "2027-02-01T09:05:31Z" }
 ```
 
+**Ejemplo de respuesta de `GET /api/v1/inscripciones`** (por fecha de inicio de la actividad)
+```json
+{
+  "inscripciones": [
+    { "id": "…", "actividad_id": "…", "titulo": "Taller de escalada", "inicio": "2027-02-10T17:00:00Z", "estado": "CONFIRMADA", "confirmada_en": "2027-02-01T09:05:31Z" }
+  ]
+}
+```
+
 **Ejemplo de respuesta de `GET /api/v1/actividades/{id}/cola`**
 ```json
 { "posicion": 143, "tiene_turno": false, "turno_expira_en": null }
@@ -92,9 +101,16 @@ No atiende peticiones de usuarios, salvo una consulta para ver los avisos simula
 
 | Verbo | Ruta | Quién | Qué hace | CU | Respuestas |
 |---|---|---|---|---|---|
-| GET | `/notificaciones` | todos | Avisos del usuario que hace la petición (confirmación, oferta, caducidad…) | CU-S4 | 200 |
+| GET | `/notificaciones` | todos | Avisos del usuario que hace la petición (confirmación, oferta, caducidad…), del más reciente al más antiguo | CU-S4 | 200, 401 |
+
+**Ejemplo de respuesta de `GET /api/v1/notificaciones`**
+```json
+[
+  { "id": "…", "actividad_id": "…", "tipo": "inscripcion.confirmada", "mensaje": "Tu inscripción en «Taller de escalada» está confirmada", "fecha": "2027-02-01T09:05:31Z" }
+]
+```
 
 ## Comunicación interna
 - Catálogo → reservas: eventos `actividad.publicada`, `actividad.modificada` y `actividad.cancelada`, por RabbitMQ. Si RabbitMQ no confirma `actividad.publicada`, la actividad sigue en borrador.
-- Reservas → notificaciones: eventos `inscripcion.confirmada`, `retencion.caducada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ. Si RabbitMQ no responde, las inscripciones se confirman y las retenciones caducadas se liberan igualmente, pero esos avisos se pierden.
+- Reservas → notificaciones: eventos `inscripcion.confirmada`, `retencion.caducada`, `oferta.enviada`, `oferta.caducada`, etc., por RabbitMQ. Si RabbitMQ no responde, las inscripciones se confirman y las retenciones caducadas se liberan igualmente, pero esos avisos se pierden. Cada evento lleva un `id`, con el que notificaciones evita guardar dos veces el mismo aviso.
 - Antes de reducir el aforo, catálogo pide a reservas, a través del API Gateway, que bloquee las nuevas reservas y le devuelva las plazas ocupadas. Si el cambio es válido, reservas actualiza su aforo y quita el bloqueo al recibir `actividad.modificada`.

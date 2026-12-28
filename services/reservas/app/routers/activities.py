@@ -7,14 +7,14 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Depends,
-    Header,
     Path,
     Request,
 )
 from pydantic import BaseModel
 
 from app.errors import ApiError, ErrorResponse
-from app.events import EventsUnavailable, publish
+from app.events import EventsUnavailable, UserEvent, publish
+from app.identity import get_user_id
 from app.logic.holds import HOLD_DURATION, find_closed_reason
 from app.repositories.holds import save_hold, use_hold
 from app.repositories.quotas import (
@@ -48,26 +48,6 @@ class Registration(BaseModel):
     estado: str
     origen: str
     confirmada_en: datetime
-
-
-class RegistrationConfirmed(BaseModel):
-    actividad_id: UUID
-    usuario_id: UUID
-    titulo: str
-
-
-def get_user_id(
-    x_usuario_id: Annotated[str | None, Header()] = None
-) -> UUID:
-    # Users live in Catálogo, so here we only check that it is a valid id
-    try:
-        return UUID(x_usuario_id or "")
-    except ValueError:
-        raise ApiError(
-            401,
-            "USUARIO_NO_IDENTIFICADO",
-            "X-Usuario-Id debe ser el identificador de un usuario",
-        )
 
 
 @router.get(
@@ -140,9 +120,7 @@ async def hold_place(
     )
 
 
-async def notify_confirmed(
-    rabbitmq_url: str, event: RegistrationConfirmed
-) -> None:
+async def notify_confirmed(rabbitmq_url: str, event: UserEvent) -> None:
     try:
         await publish(
             rabbitmq_url,
@@ -194,7 +172,7 @@ async def confirm_place(
         )
 
     # It runs after the response, so RabbitMQ can't delay it
-    event = RegistrationConfirmed(
+    event = UserEvent(
         actividad_id=activity_id, usuario_id=user_id, titulo=title
     )
     background.add_task(notify_confirmed, state.rabbitmq_url, event)

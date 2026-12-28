@@ -3,6 +3,7 @@ name = "notificaciones"
 version = "0.1.0"
 requires-python = "==3.14.*"
 dependencies = [
+    "aio-pika>=10.2.8",
     "fastapi>=0.168.4",
     "psycopg[binary,pool]>=3.3.10",
     "pydantic-settings>=2.16.4",
