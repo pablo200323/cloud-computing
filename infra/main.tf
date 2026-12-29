@@ -20,3 +20,12 @@ module "database" {
   private_subnet_id   = module.network.private_subnet_id
   admin_password      = var.db_admin_password
 }
+
+module "compute" {
+  source = "./modules/compute"
+
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  public_subnet_id    = module.network.public_subnet_id
+  ssh_public_key      = var.ssh_public_key
+}
