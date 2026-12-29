@@ -163,7 +163,7 @@ Consultar la posición en la cola (`GET /api/v1/actividades/{id}/cola`), respues
 
 Guardar una plaza (`POST /api/v1/actividades/{id}/retenciones`), respuesta `201`:
 ```json
-{ "actividad_id": "…", "expira_en": "2027-02-01T10:10:00+01:00", "plazas_restantes": 7 }
+{ "actividad_id": "…", "expira_en": "2027-02-01T09:10:00Z", "plazas_restantes": 7 }
 ```
 
 Error común a todos los servicios:
@@ -172,6 +172,14 @@ Error común a todos los servicios:
 ```
 
 La especificación completa, con todas las rutas y sus códigos de respuesta, está en [docs/api.md](docs/api.md).
+
+## 6. Estado actual
+
+El sistema se levanta en local con Docker Compose. Los tres microservicios ya permiten crear, publicar y consultar actividades, reservar una plaza, confirmarla, consultar las inscripciones y los avisos, y dar o quitar el rol de organizador.
+
+Todo ello se puede usar desde una interfaz web sencilla, servida por el API Gateway. Se accede con el email de un usuario existente, y cada rol ve sus propias acciones: el participante reserva y confirma plazas, el organizador crea y publica actividades, y el administrador gestiona los organizadores.
+
+La cola virtual, la lista de espera, la cancelación de inscripciones y el resto de casos de uso están diseñados, pero todavía no implementados.
 
 ## Flujo de trabajo
 
