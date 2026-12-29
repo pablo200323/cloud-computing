@@ -18,3 +18,15 @@ variable "admin_ip" {
     error_message = "admin_ip must be a single IPv4 address, without a mask."
   }
 }
+
+variable "db_admin_password" {
+  description = "Password of the PostgreSQL administrator"
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+
+  validation {
+    condition     = length(var.db_admin_password) >= 16
+    error_message = "db_admin_password must have at least 16 characters."
+  }
+}
