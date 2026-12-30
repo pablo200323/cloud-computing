@@ -72,7 +72,7 @@ La aplicación aprovecha las cinco características esenciales del *cloud comput
 La arquitectura de referencia del NIST [2] define cinco actores: consumidor (*Cloud Consumer*), proveedor (*Cloud Provider*), intermediario (*Cloud Broker*), auditor (*Cloud Auditor*) y operador (*Cloud Carrier*). En esta aplicación se identifican así:
 
 - **Consumidor:** las organizaciones que publican actividades y sus participantes, que usan la plataforma sin instalar ni mantener nada. A su vez, el proyecto es consumidor de la infraestructura del proveedor cloud, sobre la que despliega sus servicios.
-- **Proveedor:** el proveedor de la infraestructura, que por ahora es una nube privada propia, y el propio proyecto, que ofrece la plataforma de inscripción a las organizaciones.
+- **Proveedor:** el proveedor de la infraestructura, que es Microsoft Azure, y el propio proyecto, que ofrece la plataforma de inscripción a las organizaciones.
 - **Auditor:** un auditor externo de protección de datos que compruebe el cumplimiento del Reglamento General de Protección de Datos (RGPD), ya que la aplicación guarda datos personales de los participantes. Las comprobaciones automáticas del flujo de despliegue y los registros de la aplicación le sirven como evidencia.
 - **Operador:** los operadores de red (proveedores de Internet y operadores móviles) que llevan las peticiones de los usuarios hasta la plataforma.
 
@@ -173,13 +173,110 @@ Error común a todos los servicios:
 
 La especificación completa, con todas las rutas y sus códigos de respuesta, está en [docs/api.md](docs/api.md).
 
-## 6. Estado actual
+## 6. Infraestructura como código
+
+La infraestructura se define con Terraform en [infra/](infra/) y se crea en Azure, en la región de España (`spaincentral`).
+
+| Módulo | Recursos |
+|---|---|
+| [network](infra/modules/network/) | Red virtual, subred pública y privada, una tabla de rutas y un grupo de seguridad por subred |
+| [compute](infra/modules/compute/) | Máquina virtual Ubuntu con Docker, tarjeta de red e IP pública |
+| [storage](infra/modules/storage/) | Disco de datos independiente de la máquina |
+
+### Seguridad
+- **Subred pública:** admite el puerto 80 desde Internet y el 22 (SSH) solo desde la IP de quien administra. El acceso por SSH es con clave, sin contraseña.
+- **Subred privada:** solo admite el puerto 5432 desde la subred pública. Está preparada para una base de datos gestionada y ahora no contiene ningún recurso.
+
+### Persistencia
+Los datos se guardan en un disco de 32 GB separado del sistema y montado en `/data`, de modo que se conservan aunque se sustituya la máquina. La primera opción fue PostgreSQL gestionado, pero Azure lo rechazó por falta de capacidad (`RegionalAllocationFailed`) en España y Bélgica, y en Austria el tamaño elegido no estaba disponible.
+
+### Estado remoto y secretos
+El estado se guarda en Azure Blob Storage, con bloqueo para impedir dos ejecuciones simultáneas y con versiones para recuperar uno anterior. Este almacén se crea aparte, por lo que `terraform destroy` no lo elimina. El acceso usa la sesión de Azure CLI, sin claves en el código.
+
+Los valores propios de cada despliegue se declaran en `variables.tf` y se escriben en `terraform.tfvars`, excluido de Git. [terraform.tfvars.example](infra/terraform.tfvars.example) sirve de plantilla.
+
+### Despliegue
+Requiere Terraform 1.17, Azure CLI y permiso sobre el almacén del estado.
+
+```bash
+az login
+cd infra
+cp terraform.tfvars.example terraform.tfvars   # y completar los valores
+terraform init
+terraform plan
+terraform apply
+```
+
+## 7. Experimento del *Reconciler Pattern*
+
+Se modifica a mano una regla del grupo de seguridad para comprobar que Terraform detecta la diferencia con el código y la corrige. En las salidas se han ocultado la IP y la suscripción.
+
+### 1. Estado deseado
+El código solo permite SSH desde la IP de quien administra.
+
+```text
+$ terraform apply
+Plan: 17 to add, 0 to change, 0 to destroy.
+Apply complete! Resources: 17 added, 0 changed, 0 destroyed.
+```
+
+![Regla SSH limitada a una IP](docs/hito3/1-estado-deseado.png)
+
+Esta salida corresponde a una creación completa desde cero, repetida después del experimento con la versión final del código.
+
+### 2. Inducción de *drift*
+En el portal de Azure se cambia el origen de `allow-ssh-admin` a `Any`, lo que abre SSH a todo Internet.
+
+![Regla SSH abierta desde el portal](docs/hito3/2-drift.png)
+
+### 3. Observación
+`terraform plan` compara el código con la infraestructura real y encuentra la discrepancia. Extracto de la salida:
+
+```diff
+$ terraform plan
+  # module.network.azurerm_network_security_group.public will be updated in-place
+      name                  = "allow-ssh-admin"
+-     source_address_prefix = "*"
++     source_address_prefix = "<mi-ip>/32"
+
+Plan: 0 to add, 1 to change, 0 to destroy.
+```
+
+### 4. Reconciliación
+`terraform apply` devuelve la regla a su valor declarado, y un nuevo `plan` ya no encuentra diferencias.
+
+```text
+$ terraform apply
+module.network.azurerm_network_security_group.public: Modifications complete after 4s
+Apply complete! Resources: 0 added, 1 changed, 0 destroyed.
+
+$ terraform plan
+No changes. Your infrastructure matches the configuration.
+```
+
+![Regla SSH corregida](docs/hito3/3-reconciliado.png)
+
+### Verificación de apagado
+Al terminar se destruye todo para no generar gasto.
+
+```text
+$ terraform destroy
+Plan: 0 to add, 0 to change, 17 to destroy.
+Destroy complete! Resources: 17 destroyed.
+
+$ az group exists -n rg-cc-inscripciones
+false
+```
+
+## 8. Estado actual
 
 El sistema se levanta en local con Docker Compose. Los tres microservicios ya permiten crear, publicar y consultar actividades, reservar una plaza, confirmarla, consultar las inscripciones y los avisos, y dar o quitar el rol de organizador.
 
 Todo ello se puede usar desde una interfaz web sencilla, servida por el API Gateway. Se accede con el email de un usuario existente, y cada rol ve sus propias acciones: el participante reserva y confirma plazas, el organizador crea y publica actividades, y el administrador gestiona los organizadores.
 
 La cola virtual, la lista de espera, la cancelación de inscripciones y el resto de casos de uso están diseñados, pero todavía no implementados.
+
+La infraestructura en Azure se crea y se destruye con Terraform, pero la aplicación todavía no se despliega en ella: por ahora se ejecuta en local.
 
 ## Flujo de trabajo
 

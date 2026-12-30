@@ -1,0 +1,22 @@
+#cloud-config
+package_update: true
+
+packages:
+  - docker.io
+  - docker-compose-v2
+
+runcmd:
+  - usermod -aG docker azureuser
+  - |
+    disk=/dev/disk/azure/scsi1/lun0
+
+    # Azure connects the disk once the machine is already running
+    timeout 600 sh -c "until [ -e $disk ]; do sleep 5; done" || exit 1
+
+    # Exit code 2 means the disk is empty; anything else must not be formatted
+    blkid -p $disk
+    if [ $? -eq 2 ]; then mkfs.ext4 $disk; fi
+
+    mkdir -p /data
+    echo "$disk /data ext4 defaults,nofail 0 2" >> /etc/fstab
+    mount /data

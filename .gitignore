@@ -24,3 +24,9 @@ htmlcov/
 
 # Configuración local del asistente
 CLAUDE.md
+
+# Terraform
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
