@@ -11,11 +11,19 @@ module "network" {
   admin_ip            = var.admin_ip
 }
 
+module "storage" {
+  source = "./modules/storage"
+
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
 module "compute" {
   source = "./modules/compute"
 
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
   public_subnet_id    = module.network.public_subnet_id
+  data_disk_id        = module.storage.data_disk_id
   ssh_public_key      = var.ssh_public_key
 }

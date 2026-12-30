@@ -51,17 +51,8 @@ resource "azurerm_linux_virtual_machine" "main" {
   custom_data = filebase64("${path.module}/cloud-init.yaml")
 }
 
-resource "azurerm_managed_disk" "data" {
-  name                 = "disk-cc-data"
-  resource_group_name  = var.resource_group_name
-  location             = var.location
-  storage_account_type = "StandardSSD_LRS"
-  create_option        = "Empty"
-  disk_size_gb         = 32
-}
-
 resource "azurerm_virtual_machine_data_disk_attachment" "data" {
-  managed_disk_id    = azurerm_managed_disk.data.id
+  managed_disk_id    = var.data_disk_id
   virtual_machine_id = azurerm_linux_virtual_machine.main.id
   lun                = 0
   caching            = "None"
