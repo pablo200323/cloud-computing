@@ -1,0 +1,111 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Lets GitHub sign the pass that Azure accepts instead of a password
+  id-token: write
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+env:
+  # The commit that passed the CI, or the last one if it is started by hand
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  RESOURCE_GROUP: rg-cc-inscripciones
+
+jobs:
+  audit:
+    # DEPLOY_ENABLED is off while the infrastructure is destroyed
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - run: terraform init -input=false
+      - name: Check that nobody has changed the infrastructure
+        env:
+          TF_VAR_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          TF_VAR_admin_ip: ${{ secrets.ADMIN_IP }}
+          TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
+          TF_VAR_deployer_principal_id: ${{ secrets.DEPLOYER_PRINCIPAL_ID }}
+        run: |
+          # No lock, because this identity can only read the state
+          code=0
+          terraform plan -detailed-exitcode -lock=false -input=false || code=$?
+          if [ "$code" -eq 2 ]; then
+            echo "::error::Drift: Azure does not match the code. Nothing was deployed"
+          fi
+          exit "$code"
+
+  deploy:
+    needs: audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy on the virtual machine
+        env:
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          CATALOGO_DB_PASSWORD: ${{ secrets.CATALOGO_DB_PASSWORD }}
+          RESERVAS_DB_PASSWORD: ${{ secrets.RESERVAS_DB_PASSWORD }}
+          NOTIFICACIONES_DB_PASSWORD: ${{ secrets.NOTIFICACIONES_DB_PASSWORD }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+        run: |
+          cat > remote.sh <<EOF
+          #!/bin/bash
+          set -eu
+          export HOME=/root
+          [ -d /opt/app/.git ] || git clone --quiet $REPOSITORY /opt/app
+          cd /opt/app
+          git fetch --quiet origin
+          git checkout --quiet --force $SHA
+          install -m 600 /dev/null .env
+          echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD" >> .env
+          echo "CATALOGO_DB_PASSWORD=$CATALOGO_DB_PASSWORD" >> .env
+          echo "RESERVAS_DB_PASSWORD=$RESERVAS_DB_PASSWORD" >> .env
+          echo "NOTIFICACIONES_DB_PASSWORD=$NOTIFICACIONES_DB_PASSWORD" >> .env
+          echo "RABBITMQ_PASSWORD=$RABBITMQ_PASSWORD" >> .env
+          ./deploy.sh $SHA
+          EOF
+
+          output=$(az vm run-command invoke --resource-group "$RESOURCE_GROUP" \
+            --name vm-cc --command-id RunShellScript --scripts @remote.sh \
+            --query "value[0].message" --output tsv)
+          echo "$output"
+          # Azure reports success even if the script fails
+          grep -q "Deployed $SHA" <<< "$output"
+      - name: Check the application from outside
+        run: |
+          ip=$(az network public-ip show --resource-group "$RESOURCE_GROUP" \
+            --name pip-cc --query ipAddress --output tsv)
+          curl --fail --silent --show-error --retry 5 --retry-all-errors \
+            --max-time 10 "http://$ip/api/v1/actividades"
