@@ -7,6 +7,15 @@ variable "location" {
   description = "Azure region"
   type        = string
   default     = "spaincentral"
+
+  # Personal data must stay in the European Union (GDPR)
+  validation {
+    condition = contains(
+      ["austriaeast", "belgiumcentral", "germanywestcentral", "spaincentral"],
+      var.location
+    )
+    error_message = "location must be a region in the European Union."
+  }
 }
 
 variable "admin_ip" {
@@ -21,5 +30,10 @@ variable "admin_ip" {
 
 variable "ssh_public_key" {
   description = "Public key allowed to log in to the virtual machine"
+  type        = string
+}
+
+variable "deployer_principal_id" {
+  description = "Identity that GitHub Actions uses to deploy"
   type        = string
 }

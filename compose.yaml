@@ -25,6 +25,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./services/catalogo/sql:/sql/catalogo:ro
+      - ./services/reservas/sql:/sql/reservas:ro
+      - ./services/notificaciones/sql:/sql/notificaciones:ro
     networks:
       - private
     healthcheck:
@@ -72,18 +75,6 @@ services:
       timeout: 10s
       retries: 10
 
-  # Creates or updates the tables and stops
-  catalogo-migrate:
-    build: services/catalogo
-    command: ["python", "-m", "app.migrate"]
-    environment:
-      DATABASE_URL: postgresql://catalogo:${CATALOGO_DB_PASSWORD:?}@postgres:5432/catalogo
-    networks:
-      - private
-    depends_on:
-      postgres:
-        condition: service_healthy
-
   catalogo:
     build: services/catalogo
     environment:
@@ -92,8 +83,8 @@ services:
     networks:
       - private
     depends_on:
-      catalogo-migrate:
-        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
     healthcheck:
       # The slim image has no curl
       test:
@@ -105,17 +96,6 @@ services:
       timeout: 3s
       retries: 10
 
-  reservas-migrate:
-    build: services/reservas
-    command: ["python", "-m", "app.migrate"]
-    environment:
-      DATABASE_URL: postgresql://reservas:${RESERVAS_DB_PASSWORD:?}@postgres:5432/reservas
-    networks:
-      - private
-    depends_on:
-      postgres:
-        condition: service_healthy
-
   reservas:
     build: services/reservas
     environment:
@@ -124,8 +104,8 @@ services:
     networks:
       - private
     depends_on:
-      reservas-migrate:
-        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
     healthcheck:
       # The slim image has no curl
       test:
@@ -147,17 +127,6 @@ services:
     networks:
       - private
     depends_on:
-      reservas-migrate:
-        condition: service_completed_successfully
-
-  notificaciones-migrate:
-    build: services/notificaciones
-    command: ["python", "-m", "app.migrate"]
-    environment:
-      DATABASE_URL: postgresql://notificaciones:${NOTIFICACIONES_DB_PASSWORD:?}@postgres:5432/notificaciones
-    networks:
-      - private
-    depends_on:
       postgres:
         condition: service_healthy
 
@@ -169,8 +138,8 @@ services:
     networks:
       - private
     depends_on:
-      notificaciones-migrate:
-        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
     healthcheck:
       # The slim image has no curl
       test:
