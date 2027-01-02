@@ -13,18 +13,10 @@ services:
     ports: !reset []
     restart: unless-stopped
 
-  catalogo-migrate:
-    build: !reset null
-    image: ghcr.io/pablo200323/cloud-computing-catalogo:${IMAGE_TAG:?}
-
   catalogo:
     build: !reset null
     image: ghcr.io/pablo200323/cloud-computing-catalogo:${IMAGE_TAG:?}
     restart: unless-stopped
-
-  reservas-migrate:
-    build: !reset null
-    image: ghcr.io/pablo200323/cloud-computing-reservas:${IMAGE_TAG:?}
 
   reservas:
     build: !reset null
@@ -35,10 +27,6 @@ services:
     build: !reset null
     image: ghcr.io/pablo200323/cloud-computing-reservas:${IMAGE_TAG:?}
     restart: unless-stopped
-
-  notificaciones-migrate:
-    build: !reset null
-    image: ghcr.io/pablo200323/cloud-computing-notificaciones:${IMAGE_TAG:?}
 
   notificaciones:
     build: !reset null
