@@ -23,3 +23,8 @@ variable "ssh_public_key" {
   description = "Public key allowed to log in to the virtual machine"
   type        = string
 }
+
+variable "deployer_principal_id" {
+  description = "Identity that GitHub Actions uses to deploy"
+  type        = string
+}

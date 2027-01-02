@@ -27,3 +27,10 @@ module "compute" {
   data_disk_id        = module.storage.data_disk_id
   ssh_public_key      = var.ssh_public_key
 }
+
+module "access" {
+  source = "./modules/access"
+
+  resource_group_id     = azurerm_resource_group.main.id
+  deployer_principal_id = var.deployer_principal_id
+}
