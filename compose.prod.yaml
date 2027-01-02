@@ -1,0 +1,59 @@
+# Differences for the cloud. Use it on top of compose.yaml:
+# docker compose -f compose.yaml -f compose.prod.yaml up -d
+services:
+  gateway:
+    ports: !override
+      - "80:80"
+    restart: unless-stopped
+
+  postgres:
+    restart: unless-stopped
+
+  rabbitmq:
+    ports: !reset []
+    restart: unless-stopped
+
+  catalogo-migrate:
+    build: !reset null
+    image: ghcr.io/pablo200323/cloud-computing-catalogo:${IMAGE_TAG:?}
+
+  catalogo:
+    build: !reset null
+    image: ghcr.io/pablo200323/cloud-computing-catalogo:${IMAGE_TAG:?}
+    restart: unless-stopped
+
+  reservas-migrate:
+    build: !reset null
+    image: ghcr.io/pablo200323/cloud-computing-reservas:${IMAGE_TAG:?}
+
+  reservas:
+    build: !reset null
+    image: ghcr.io/pablo200323/cloud-computing-reservas:${IMAGE_TAG:?}
+    restart: unless-stopped
+
+  reservas-reloj:
+    build: !reset null
+    image: ghcr.io/pablo200323/cloud-computing-reservas:${IMAGE_TAG:?}
+    restart: unless-stopped
+
+  notificaciones-migrate:
+    build: !reset null
+    image: ghcr.io/pablo200323/cloud-computing-notificaciones:${IMAGE_TAG:?}
+
+  notificaciones:
+    build: !reset null
+    image: ghcr.io/pablo200323/cloud-computing-notificaciones:${IMAGE_TAG:?}
+    restart: unless-stopped
+
+# Both folders must exist. Without the data disk they don't, so nothing starts
+volumes:
+  postgres-data:
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/postgres
+  rabbitmq-data:
+    driver_opts:
+      type: none
+      o: bind
+      device: /data/rabbitmq
